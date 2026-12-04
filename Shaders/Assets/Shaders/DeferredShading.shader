@@ -46,13 +46,14 @@ Shader "Hidden/BetterGraphics/DeferredShading"
             float _BG_SunRadius;       // raio angular do sol (rad)
             float _BG_LampRadius;      // raio das lâmpadas pontuais (m): o reflexo delas no chão molhado tem tamanho
 
-            // Queda física: I·k·R² / (d² + tamanho da lâmpada²), com janela (1 - (d/R)^4)² que leva a zero no alcance.
+            // Queda física: I·k·R² / (d² + max(lâmpada², k·R²)), com teto suave em 1,0 perto da fonte (como a Unity)
+            // e janela que leva a zero no alcance: preserva a queda dos postes sem multiplicar luzes próximas em ~10x.
             float Falloff(float d2, float invRange2, float unityAtten)
             {
                 float r = d2 * invRange2;
                 float win = saturate(1.0 - r * r);
                 win *= win;
-                float phys = _BG_LightK / (r + 0.0025) * win;
+                float phys = _BG_LightK / (r + max(0.0025, _BG_LightK)) * win;
                 return lerp(unityAtten, phys, _BG_PhysicalFalloff);
             }
 

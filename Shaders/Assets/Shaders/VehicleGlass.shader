@@ -1,15 +1,19 @@
 // Vidro seco dos veículos (troca o "Glass Reflective" do jogo e o véu preto que o mod punha antes dele). Uma lâmina
 // fina com duas faces:
-//  - reflexo de Fresnel do vidro (F0 0,04 por face, somadas as duas), da sonda de reflexo com projeção em caixa,
+//  - reflexo de Fresnel do vidro (F0 0,04 por face, somadas as duas), do céu da sonda do mod (_BG_SkyCube),
 //    mais o brilho do sol: de lado o vidro vira espelho, de frente quase só deixa ver;
 //  - o resto atravessa com o fumê: janelas laterais escuras (~30%), para-brisa quase claro. Cada objeto de vidro
 //    recebe a sua transmissão do mod (_BG_GlassT), decidida pela orientação dele no veículo.
 // A mistura é uma só: cor = reflexo + fundo x transmissão (Blend One SrcAlpha).
+// Textura do vidro do jogo (_MainTex, com _Color): composta por alfa como no jogo. Adesivo opaco (letreiro, listras do
+// Move BH) aparece iluminado pelo sol e pelo ambiente; fumê pintado na textura escurece o fundo no lugar do fumê do
+// mod, nunca somado a ele.
 Shader "BetterGraphics/VehicleGlass"
 {
     Properties
     {
         _Color ("Tom", Color) = (1, 1, 1, 1)
+        _MainTex ("Textura do vidro do jogo", 2D) = "black" {}
     }
     SubShader
     {
@@ -30,17 +34,24 @@ Shader "BetterGraphics/VehicleGlass"
             #include "UnityStandardUtils.cginc"
 
             float4 _Color;
+            sampler2D _MainTex;
+            float4 _MainTex_ST;
             float _BG_GlassT;                // transmissão deste vidro (por objeto)
             float _BG_GlassInsideT;          // transmissão mínima com a câmera dentro do veículo (o fumê quase some)
             float _BG_GlassCamInside;
             float _BG_GlassReflect;          // escala do reflexo (1 = físico)
             float _BG_GlassDebug;            // lab: 1 = só a sonda, sem Fresnel nem fundo
+            float _BG_GlassHorizon;          // fração do reflexo que sobra olhando para o horizonte e para baixo
+            // Céu da sonda do mod (linear, HDR): perto do ônibus a sonda da cena é a do mod de ônibus, quase sem reflexo.
+            samplerCUBE _BG_SkyCube;
+            float _BG_SkyCubeScale;          // cai nas zonas de interior do Enviro (túnel, garagem)
 
             struct v2f
             {
                 float4 pos : SV_POSITION;
                 float3 world : TEXCOORD0;
                 float3 n : TEXCOORD1;
+                float2 uv : TEXCOORD2;
             };
 
             v2f vert(appdata_base v)
@@ -49,6 +60,7 @@ Shader "BetterGraphics/VehicleGlass"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.n = UnityObjectToWorldNormal(v.normal);
+                o.uv = TRANSFORM_TEX(v.texcoord.xy, _MainTex);
                 return o;
             }
 
@@ -62,10 +74,10 @@ Shader "BetterGraphics/VehicleGlass"
                 float Rpane = 2.0 * F / (1.0 + F);   // duas faces
 
                 float3 R = reflect(-V, N);
-                float3 dir = R;
-                if (unity_SpecCube0_ProbePosition.w > 0.0)
-                    dir = BoxProjectedCubemapDirection(R, i.world, unity_SpecCube0_ProbePosition, unity_SpecCube0_BoxMin, unity_SpecCube0_BoxMax);
-                float3 env = DecodeHDR(UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, dir, 0.0), unity_SpecCube0_HDR);
+                float3 env = texCUBElod(_BG_SkyCube, float4(R, 0.0)).rgb * _BG_SkyCubeScale;
+                // A sonda é só do céu: no reflexo horizontal e para baixo estariam prédios, árvores e rua, bem mais
+                // escuros. Sem isso a janela lateral virava um painel cinza do céu e escondia o interior (E3).
+                env *= lerp(_BG_GlassHorizon, 1.0, saturate(R.y * 3.0));
 
                 // Brilho do sol no vidro liso (GGX bem fechado).
                 float3 L = normalize(_WorldSpaceLightPos0.xyz);
@@ -78,11 +90,19 @@ Shader "BetterGraphics/VehicleGlass"
                 float T = _BG_GlassT;
                 // De dentro o fumê quase não escurece a vista: o olho está adaptado à rua clara.
                 if (_BG_GlassCamInside > 0.5) T = max(T, _BG_GlassInsideT);
-                T *= dot(_Color.rgb, float3(0.333, 0.333, 0.333));
 
                 if (_BG_GlassDebug > 0.5) return float4(env, 0.0);
                 float3 rgb = (env + _LightColor0.rgb * sun) * Rpane * _BG_GlassReflect;
-                return float4(rgb, (1.0 - Rpane) * T);
+
+                // A textura do vidro do jogo entra como no jogo, por alfa: adesivo opaco cobre, fumê pintado escurece. Quando
+                // ela já é mais escura que o fumê do mod, vale a dela e os dois não se somam: o Move BH, que traz o fumê
+                // na textura, ficava em lum 14 contra 24 do jogo e sem interior visível (E3).
+                float4 tex = tex2D(_MainTex, i.uv) * _Color;
+                float cover = saturate(tex.a);
+                float3 texLit = tex.rgb * (_LightColor0.rgb * NoL + ShadeSH9(float4(N, 1.0)));
+                rgb = lerp(rgb, texLit, cover);
+                float alpha = (1.0 - Rpane) * min(1.0 - cover, T);
+                return float4(rgb, alpha);
             }
             ENDCG
         }

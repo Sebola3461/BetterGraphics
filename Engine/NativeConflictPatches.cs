@@ -1,0 +1,97 @@
+using System;
+using System.Reflection;
+using HarmonyLib;
+using Il2Cpp;
+using UnityEngine;
+
+namespace BetterGraphics.Engine
+{
+    // Neutraliza funções nativas do jogo que conflitam com o BetterGraphics (descobertas na revisão do código
+    // descompilado). Todos os prefixos são condicionais às bandeiras abaixo: ao desligar o mod (Ctrl+Alt+F8 ou
+    // modo seguro), o jogo volta a rodar 100% da lógica original sem precisar reiniciar.
+    internal static class NativeConflictPatches
+    {
+        internal static bool SuppressPost { get; set; }
+        internal static bool SuppressAtmosphere { get; set; }
+        internal static bool SuppressShadows { get; set; }
+        internal static bool SuppressEnviroReflections { get; set; }
+        internal static bool SuppressNativeGlassRain { get; set; }
+        internal static Action<Il2Cpp.luzDaRua> OnStreetLightUpdated;
+
+        static bool _installed;
+
+        internal static void Install(HarmonyLib.Harmony harmony)
+        {
+            if (_installed || harmony == null) return;
+            _installed = true;
+
+            // Pós-processamento nativo e trocadores automáticos por qualidade/chuva.
+            TryPrefix(harmony, typeof(TrocaPostProcessingRuntime), "LateUpdate", nameof(SkipIfPost));
+            TryPrefix(harmony, typeof(TrocaPostProcessingRuntime), "TrocaEfeito", nameof(SkipIfPost));
+            TryPrefix(harmony, typeof(AtivaPostProcessSoComChuva), "Update", nameof(SkipIfPost));
+
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaEfeitosCamera", nameof(SkipIfPost));
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaAntialiasingViaEfeito", nameof(SkipIfPost));
+            TryPrefix(harmony, typeof(MepMobileControls), "TrocaEfeitoAgoraPorra", nameof(SkipIfPost));
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaBagaceirasDosEfeitosAgora", nameof(SkipIfPost));
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaEscuridaoNoCanvasGambiarra", nameof(SkipIfPost));
+
+            // Luz solar/lunar, cor ambiente noturna/diurna e neblina do MepMobileControls.
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaCorNoiteDinamica", nameof(SkipIfAtmosphere));
+            TryPrefix(harmony, typeof(MepMobileControls), "RestauraCorDefaultDuranteODia", nameof(SkipIfAtmosphere));
+            TryPrefix(harmony, typeof(MepMobileControls), "RestauraCorDefaultDuranteANoiteClara", nameof(SkipIfAtmosphere));
+            TryPrefix(harmony, typeof(MepMobileControls), "RestauraCorDefaultDuranteANoiteEscura", nameof(SkipIfAtmosphere));
+            TryPrefix(harmony, typeof(MepMobileControls), "RestauraCorDefaultDuranteANoiteDinamica", nameof(SkipIfAtmosphere));
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaIntensidadeIluminacao", nameof(SkipIfAtmosphere));
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaIntensidadeIluminacaoBrancoDia", nameof(SkipIfAtmosphere));
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaToggleLuzDirectionalLight", nameof(SkipIfAtmosphere));
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaFog", nameof(SkipIfAtmosphere));
+
+            // Sombras nativas (evita desligar sombras à noite ou reduzir distância/cascatas).
+            TryPrefix(harmony, typeof(MepMobileControls), "AplicaSombras", nameof(SkipIfShadows));
+            TryPrefix(harmony, typeof(MepMobileControls), "AlteraQualidadeSombras", nameof(SkipIfShadows));
+
+            // Sonda preta do Enviro e LightShafts legado.
+            TryPrefix(harmony, typeof(EnviroReflections), "Update", nameof(SkipIfReflections));
+            TryPrefix(harmony, typeof(EnviroReflections), "UpdateProbe", nameof(SkipIfReflections));
+            TryPrefix(harmony, typeof(EnviroLightShafts), "OnRenderImage", nameof(SkipIfPost));
+
+            // Chuva animada nos vidros nativos (conflita com VehicleGlass/RainDrops e Extra/Glass).
+            TryPrefix(harmony, typeof(MepChuvaVidrosJogadorUltra), "Update", nameof(SkipIfGlassRain));
+
+            // Postes da rua (reaplica cor LED/alcance/sombra logo após o jogo atualizar por distância).
+            TryPostfix(harmony, typeof(luzDaRua), "LigaDesligaLuz", nameof(AfterStreetLight));
+        }
+
+        static void TryPrefix(HarmonyLib.Harmony harmony, Type type, string methodName, string patchMethod)
+        {
+            try
+            {
+                var target = AccessTools.Method(type, methodName);
+                if (target == null) { ModLog.Warn($"Conflitos: método não encontrado {type.Name}.{methodName}"); return; }
+                var prefix = new HarmonyMethod(typeof(NativeConflictPatches).GetMethod(patchMethod, BindingFlags.Static | BindingFlags.NonPublic));
+                harmony.Patch(target, prefix: prefix);
+            }
+            catch (Exception e) { ModLog.Warn($"Conflitos: falha ao patchear {type.Name}.{methodName}: {e.Message}"); }
+        }
+
+        static void TryPostfix(HarmonyLib.Harmony harmony, Type type, string methodName, string patchMethod)
+        {
+            try
+            {
+                var target = AccessTools.Method(type, methodName);
+                if (target == null) { ModLog.Warn($"Conflitos: método não encontrado {type.Name}.{methodName}"); return; }
+                var postfix = new HarmonyMethod(typeof(NativeConflictPatches).GetMethod(patchMethod, BindingFlags.Static | BindingFlags.NonPublic));
+                harmony.Patch(target, postfix: postfix);
+            }
+            catch (Exception e) { ModLog.Warn($"Conflitos: falha ao patchear {type.Name}.{methodName}: {e.Message}"); }
+        }
+
+        static bool SkipIfPost() => !SuppressPost;
+        static bool SkipIfAtmosphere() => !SuppressAtmosphere;
+        static bool SkipIfShadows() => !SuppressShadows;
+        static bool SkipIfReflections() => !SuppressEnviroReflections;
+        static bool SkipIfGlassRain() => !SuppressNativeGlassRain && !ExtraBus.IsActive;
+        static void AfterStreetLight(luzDaRua __instance) => OnStreetLightUpdated?.Invoke(__instance);
+    }
+}
