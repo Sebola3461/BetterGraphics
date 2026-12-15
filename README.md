@@ -1,8 +1,8 @@
-# BetterGraphics 3.0 (em desenvolvimento)
+# BetterGraphics 3
 
 Versão refeita do BetterGraphics, inspirada no visual do Assetto Corsa EVO e calibrada contra fotos reais de ruas de
 São Paulo e Uberlândia. O desenho completo e o andamento estão em [docs/DESENHO-3.0.md](docs/DESENHO-3.0.md). A 2.0
-continua no `main` e na tag `BetterGraphics-v2.0.0`.
+fica na tag `BetterGraphics-v2.0.0`.
 
 Estado atual: pilha completa do BetterGraphics 3.0 ativa — câmera deferred + HDR, pós-processamento (exposição por EV,
 curva de tom LUT 3D, bloom, Scalable AO, SSR), atmosfera física com névoa aérea, shading deferred próprio, controle
