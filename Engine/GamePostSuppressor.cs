@@ -43,6 +43,7 @@ namespace BetterGraphics.Engine
         {
             _own = own;
             NativeConflictPatches.SuppressPost = true;
+            EnforceNoGameVisualEffects();
             _nextCameraCheck = _nextSceneScan = 0f;
             for (int step = 0; step < 3; step++) ScanScene(step);
             SuppressDarkCanvas();
@@ -54,6 +55,7 @@ namespace BetterGraphics.Engine
             if (now >= _nextCameraCheck)
             {
                 _nextCameraCheck = now + CameraCheckIntervalS;
+                EnforceNoGameVisualEffects();
                 if (camera != null) DisableCameraFilters(camera);
                 SuppressDarkCanvas();
                 KeepDisabled();
@@ -62,6 +64,98 @@ namespace BetterGraphics.Engine
             _nextSceneScan = now + SceneScanIntervalS;
             ScanScene(_scanStep);
             _scanStep = (_scanStep + 1) % 3;
+        }
+
+        // Garante que o sistema nativo de efeitos visuais do jogo (opção "Pós-processamento -> Nenhum efeito",
+        // perfil do Unity PPv2 em partida e AmplifyBloom) fique sempre sem nenhum efeito enquanto o mod estiver ligado.
+        internal static void EnforceNoGameVisualEffects()
+        {
+            try
+            {
+                bool changedPrefs = false;
+                if (Il2Cpp.MepPrefs.hasInitialized)
+                {
+                    if (Il2Cpp.MepPrefs.GetInt("usarEfeitos", 0) != 0)
+                    {
+                        Il2Cpp.MepPrefs.SetInt("usarEfeitos", 0);
+                        changedPrefs = true;
+                    }
+                    if (Il2Cpp.MepPrefs.GetInt("categoriaEfeitoAplicada", -1) != -1)
+                    {
+                        Il2Cpp.MepPrefs.SetInt("categoriaEfeitoAplicada", -1);
+                        changedPrefs = true;
+                    }
+                    if (Il2Cpp.MepPrefs.GetInt("usarAmpBloom", 0) != 0)
+                    {
+                        Il2Cpp.MepPrefs.SetInt("usarAmpBloom", 0);
+                        changedPrefs = true;
+                    }
+                    if (Il2Cpp.MepPrefs.GetBool("AATgEfeitoBloom", false))
+                    {
+                        Il2Cpp.MepPrefs.SetBool("AATgEfeitoBloom", false);
+                        changedPrefs = true;
+                    }
+                    if (Il2Cpp.MepPrefs.GetBool("AATgEfeitoAO", false))
+                    {
+                        Il2Cpp.MepPrefs.SetBool("AATgEfeitoAO", false);
+                        changedPrefs = true;
+                    }
+                    if (Il2Cpp.MepPrefs.GetBool("AATgEfeitoMotionBlur", false))
+                    {
+                        Il2Cpp.MepPrefs.SetBool("AATgEfeitoMotionBlur", false);
+                        changedPrefs = true;
+                    }
+                    if (Il2Cpp.MepPrefs.GetBool("AATgEfeitoSSR", false))
+                    {
+                        Il2Cpp.MepPrefs.SetBool("AATgEfeitoSSR", false);
+                        changedPrefs = true;
+                    }
+                    if (changedPrefs)
+                    {
+                        Il2Cpp.MepPrefs.SaveNow();
+                        SyncOptionsToggleToNone();
+                        ModLog.Info("Pós: efeitos visuais nativos do jogo ajustados para 'Nenhum efeito'");
+                    }
+                }
+
+                if (Il2Cpp.MepMobileControls.usarEfeitos != Il2Cpp.MepMobileControls.tiposEfeios.Nenhum)
+                    Il2Cpp.MepMobileControls.usarEfeitos = Il2Cpp.MepMobileControls.tiposEfeios.Nenhum;
+
+                var ctrl = Il2Cpp.MepMobileControls.instance;
+                if (ctrl != null)
+                {
+                    ctrl.categoriaEfeitoAplicada = (Il2Cpp.MepMobileControls.categoriasEfeitos)(-1);
+                    if (ctrl.volumeEfeitosV2 != null && ctrl.volumeEfeitosV2.enabled)
+                        ctrl.volumeEfeitosV2.enabled = false;
+                    if (ctrl.scriptBeautify != null && ctrl.scriptBeautify.enabled)
+                        ctrl.scriptBeautify.enabled = false;
+                    if (ctrl.scriptSleek != null && ctrl.scriptSleek.enabled)
+                        ctrl.scriptSleek.enabled = false;
+                    if (ctrl.toggleEfeitoNenhum != null && !ctrl.toggleEfeitoNenhum.isOn)
+                    {
+                        if (ctrl.toggleEfeitoDefault != null) ctrl.toggleEfeitoDefault.SetIsOnWithoutNotify(false);
+                        if (ctrl.toggleEfeitoLow != null) ctrl.toggleEfeitoLow.SetIsOnWithoutNotify(false);
+                        if (ctrl.toggleEfeitoMedium != null) ctrl.toggleEfeitoMedium.SetIsOnWithoutNotify(false);
+                        if (ctrl.toggleEfeitoHigh != null) ctrl.toggleEfeitoHigh.SetIsOnWithoutNotify(false);
+                        if (ctrl.toggleEfeitoMobile != null) ctrl.toggleEfeitoMobile.SetIsOnWithoutNotify(false);
+                        ctrl.toggleEfeitoNenhum.SetIsOnWithoutNotify(true);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // Se a tela de opções do jogo estiver aberta (ex.: usuário clicou em predefinição PC Alto/Ultra), sincroniza os
+        // toggles originais para "tg nenhum efeito" para refletir imediatamente na interface.
+        static void SyncOptionsToggleToNone()
+        {
+            var noneObj = GameObject.Find("tg nenhum efeito");
+            if (noneObj == null) return;
+            var noneToggle = noneObj.GetComponent<UnityEngine.UI.Toggle>();
+            if (noneToggle != null && !noneToggle.isOn) noneToggle.isOn = true;
+            var bloomObj = GameObject.Find("tg bloom glares flares");
+            var bloomToggle = bloomObj != null ? bloomObj.GetComponent<UnityEngine.UI.Toggle>() : null;
+            if (bloomToggle != null && bloomToggle.isOn) bloomToggle.isOn = false;
         }
 
         internal void RestoreAll()

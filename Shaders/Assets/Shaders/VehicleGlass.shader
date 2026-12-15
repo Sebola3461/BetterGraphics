@@ -71,16 +71,23 @@ Shader "BetterGraphics/VehicleGlass"
                 if (dot(N, V) < 0.0) N = -N;
                 float NoV = saturate(dot(N, V));
                 float F = 0.04 + 0.96 * pow(1.0 - NoV, 5.0);
-                float Rpane = 2.0 * F / (1.0 + F);   // duas faces
+                float Rpane = min(2.0 * F / (1.0 + F), 0.65);   // duas faces, sem virar chapa opaca do céu em rasante
 
+                float3 L = normalize(_WorldSpaceLightPos0.xyz);
                 float3 R = reflect(-V, N);
                 float3 env = texCUBElod(_BG_SkyCube, float4(R, 0.0)).rgb * _BG_SkyCubeScale;
                 // A sonda é só do céu: no reflexo horizontal e para baixo estariam prédios, árvores e rua, bem mais
                 // escuros. Sem isso a janela lateral virava um painel cinza do céu e escondia o interior (E3).
                 env *= lerp(_BG_GlassHorizon, 1.0, saturate(R.y * 3.0));
+                // Comprime picos HDR da sonda do céu e atenua contraluz quando o vidro está de costas para o sol
+                // (evita vidro da porta/lateral sombreado ficar pintado com o laranja do pôr do sol atrás do ônibus).
+                float envLum = dot(env, float3(0.2126, 0.7152, 0.0722));
+                if (envLum > 1.0) env *= (1.0 + log(1.0 + envLum - 1.0) * 0.30) / envLum;
+                float backlit = 1.0 - smoothstep(-0.08, 0.25, dot(normalize(i.n), L));
+                float sunCone = pow(saturate(dot(R, L)), 2.5);
+                env *= lerp(1.0, 0.45, backlit) * lerp(1.0, 0.25, backlit * sunCone) * lerp(1.0, 0.50, backlit * (1.0 - NoV));
 
                 // Brilho do sol no vidro liso (GGX bem fechado).
-                float3 L = normalize(_WorldSpaceLightPos0.xyz);
                 float3 H = normalize(L + V);
                 float NoH = saturate(dot(N, H)), NoL = saturate(dot(N, L));
                 const float a2 = 0.0004;

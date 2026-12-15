@@ -34,8 +34,9 @@ namespace BetterGraphics.Core
             _cabin = Approach(_cabin, inside ? 1f : 0f, dt, CabinTimeConstantS);
 
             float ev = offsets.DayEv + (offsets.NightEv - offsets.DayEv) * _night;
-            // Sol baixo: a adaptação abria a cena e lavava o céu em volta do sol; um pouco mais escuro segura a cor.
-            ev += offsets.GoldenEv * _golden * (1f - _cabin);
+            // Sol baixo: mantém a exposição da hora dourada consistente entre câmera externa e interna (apenas suavizada
+            // um pouco dentro da cabine para preservar a legibilidade do painel).
+            ev += offsets.GoldenEv * _golden * (1f - 0.30f * _cabin);
             // A chuva escurece a rua; dentro da cabine quem manda é o interior, e somar as duas apagava o salão.
             ev += offsets.OvercastEv * _overcast * (1f - _night) * (1f - _cabin);
             // De dia a cabine segura a exposição pelo para-brisa; à noite o interior é que precisa abrir.

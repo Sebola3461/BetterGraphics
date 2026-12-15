@@ -4,22 +4,30 @@ using UnityEngine;
 
 namespace BetterGraphics.Engine
 {
-    // Materiais do cenário (regras da 2.0, uma por tipo de material, cada uma devolvendo o original ao desligar):
-    //  - mapa: o carregador do jogo cria cada material como cópia de um "basicwhite" Standard com metallic 0,6 e
-    //    _METALLICGLOSSMAP: parede, calçada e prédio viravam semimetal refletindo o céu (visual de plástico). Vira
-    //    dielétrico fosco, e o que o nome diz que é metal (inox, aço, alumínio) vira metal de verdade;
-    //  - asfalto e calçada "wet": vêm com _GLOSSYREFLECTIONS_OFF e nunca refletem nada; seco ganha um brilho leve
-    //    (a parte molhada é da E7).
+    // Materiais do cenário (cada regra guarda o estado original e devolve ao desligar):
+    //  - "basicwhite": o carregador do jogo cria cada material como cópia de um Standard com metallic 0,6 e
+    //    _METALLICGLOSSMAP (até em objetos dinâmicos/tráfego). Vira dielétrico fosco, salvo peças realmente metálicas;
+    //  - asfalto e superfícies "wet" / "_wetsurface": no seco ficam com brilho fosco (AsphaltDryGloss); na chuva o
+    //    jogo/Molhado sobe o reflexo;
+    //  - materiais com _GLOSSYREFLECTIONS_OFF: no Forward o jogo escondia o brilho com essa keyword, mas o Deferred
+    //    ignora _GLOSSYREFLECTIONS_OFF e deixava concreto/asfalto/faixas espelhados (gloss 0,5 / scale 1,0). Aqui
+    //    respeitamos a intenção fosca reduzindo a lisura no G-buffer;
+    //  - demais Standard opacos do mapa (ex.: malhas combinadas "lote" com material "Standard" a gloss 0,25–0,95):
+    //    limitados ao teto fosco do mapa, preservando metais identificados pelo nome.
     internal sealed class MapSurfaces
     {
         sealed class Saved
         {
             internal Material Material;
-            internal bool MetalMap, SpecMap, ReflectionsOff;
-            internal float Metallic, Gloss, GlossScale, GlossyReflections, WrittenMetallic, WrittenGloss;
+            internal bool Metal, StrippedMaps, ChangedMetallic, ChangedGloss, ChangedGlossScale;
+            internal bool MetalMap, SpecMap;
+            // Só teve o brilho limitado: um ajuste novo nunca passa do brilho original do material.
+            internal bool Capped;
+            internal float Metallic, Gloss, GlossScale;
+            internal float WrittenMetallic, WrittenGloss, WrittenGlossScale;
         }
 
-        static readonly string[] MetalWords = { "metal", "inox", "aco", "aço", "steel", "chrome", "cromo", "alumin", "galv" };
+        static readonly string[] MetalWords = { "metal", "inox", "aço", "steel", "chrome", "cromo", "alumin", "galv" };
 
         readonly MaterialsTuning _tuning;
         readonly Dictionary<IntPtr, Saved> _map = new(), _asphalt = new();
@@ -44,49 +52,230 @@ namespace BetterGraphics.Engine
             foreach (var key in dead) map.Remove(key);
         }
 
-        internal void Consider(Material material, string shader, bool vehicle)
+        internal void Consider(Material material, string shader, bool vehicle, string rendererName)
         {
-            if (shader != "Standard" || vehicle) return;
-            if (IsAsphalt(material)) Asphalt(material);
-            else if (material.name.StartsWith("basicwhite", StringComparison.Ordinal)) MapMaterial(material);
+            if (shader != "Standard") return;
+            string rname = rendererName ?? "";
+            bool refBody = rname.Contains("_ref", StringComparison.Ordinal);
+
+            // "basicwhite" com metallic 0,6 / gloss 0,7 aparece até em props e tráfego (com Rigidbody): limpar sempre,
+            // exceto se for lataria marcada como "_ref".
+            if (material.name.StartsWith("basicwhite", StringComparison.Ordinal))
+            {
+                if (!refBody) BasicWhiteMaterial(material);
+                return;
+            }
+
+            if (vehicle)
+            {
+                // Materiais de veículo explicitamente marcados sem reflexo no Forward (_GLOSSYREFLECTIONS_OFF) mas com
+                // gloss alto (ex.: matvazio com gloss 0,33–3,0) brilhariam no Deferred; respeitamos a intenção fosca.
+                if (!refBody && material.IsKeywordEnabled("_GLOSSYREFLECTIONS_OFF"))
+                    CapGlossInDeferred(material, _tuning.MapGloss, stripMetallicIfNonMetal: true);
+                return;
+            }
+
+            if (IsAsphalt(material, rname))
+            {
+                Asphalt(material);
+                return;
+            }
+
+            if (material.IsKeywordEnabled("_GLOSSYREFLECTIONS_OFF"))
+            {
+                CapGlossInDeferred(material, _tuning.MapGloss, stripMetallicIfNonMetal: true);
+                return;
+            }
+
+            // Demais materiais Standard opacos do mapa (lotes estáticos "Standard", prédios, muros, calçadas, etc.).
+            if (material.renderQueue < 2500)
+                GenericMapMaterial(material);
         }
 
-        void MapMaterial(Material m)
+        void BasicWhiteMaterial(Material m)
         {
             if (_map.TryGetValue(m.Pointer, out var known) && known.Material == m) return;
-            _map[m.Pointer] = new Saved
-            {
-                Material = m, MetalMap = m.IsKeywordEnabled("_METALLICGLOSSMAP"), SpecMap = m.IsKeywordEnabled("_SPECGLOSSMAP"),
-                Metallic = m.GetFloat("_Metallic"), Gloss = m.GetFloat("_Glossiness"), GlossScale = m.GetFloat("_GlossMapScale"),
-            };
             bool metal = LooksMetal(m);
-            var saved = _map[m.Pointer];
+            var saved = new Saved
+            {
+                Material = m,
+                Metal = metal,
+                StrippedMaps = true,
+                MetalMap = m.IsKeywordEnabled("_METALLICGLOSSMAP"),
+                SpecMap = m.IsKeywordEnabled("_SPECGLOSSMAP"),
+                Metallic = m.GetFloat("_Metallic"),
+                Gloss = m.GetFloat("_Glossiness"),
+                GlossScale = m.GetFloat("_GlossMapScale"),
+            };
+            float targetGloss = metal ? _tuning.MetalGloss : _tuning.MapGloss;
             saved.WrittenMetallic = metal ? 1f : 0f;
-            saved.WrittenGloss = metal ? _tuning.MetalGloss : _tuning.MapGloss;
+            saved.WrittenGloss = targetGloss;
+            saved.WrittenGlossScale = targetGloss;
+            saved.ChangedMetallic = true;
+            saved.ChangedGloss = true;
+            saved.ChangedGlossScale = true;
+            _map[m.Pointer] = saved;
+
             m.DisableKeyword("_METALLICGLOSSMAP");
             m.DisableKeyword("_SPECGLOSSMAP");
             m.SetFloat("_Metallic", saved.WrittenMetallic);
             m.SetFloat("_Glossiness", saved.WrittenGloss);
+            m.SetFloat("_GlossMapScale", saved.WrittenGlossScale);
+        }
+
+        void GenericMapMaterial(Material m)
+        {
+            if (_map.TryGetValue(m.Pointer, out var known) && known.Material == m) return;
+            bool metal = LooksMetal(m);
+            float origMet = m.GetFloat("_Metallic");
+            float origGloss = m.GetFloat("_Glossiness");
+            float origScale = m.GetFloat("_GlossMapScale");
+            float targetGloss = metal ? _tuning.MetalGloss : _tuning.MapGloss;
+
+            bool needMet = metal ? origMet < 0.99f : (origMet > 0.01f && origMet < 0.85f);
+            bool needGloss = metal ? Math.Abs(origGloss - targetGloss) > 0.01f : origGloss > targetGloss + 0.005f;
+            bool needScale = !metal && origScale > targetGloss + 0.005f;
+            if (!needMet && !needGloss && !needScale) return;
+
+            var saved = new Saved
+            {
+                Material = m,
+                Metal = metal,
+                Capped = !metal,
+                Metallic = origMet,
+                Gloss = origGloss,
+                GlossScale = origScale,
+            };
+            if (needMet)
+            {
+                saved.ChangedMetallic = true;
+                saved.WrittenMetallic = metal ? 1f : 0f;
+                m.SetFloat("_Metallic", saved.WrittenMetallic);
+            }
+            if (needGloss)
+            {
+                saved.ChangedGloss = true;
+                saved.WrittenGloss = targetGloss;
+                m.SetFloat("_Glossiness", saved.WrittenGloss);
+            }
+            if (needScale)
+            {
+                saved.ChangedGlossScale = true;
+                saved.WrittenGlossScale = targetGloss;
+                m.SetFloat("_GlossMapScale", saved.WrittenGlossScale);
+            }
+            _map[m.Pointer] = saved;
+        }
+
+        void CapGlossInDeferred(Material m, float maxGloss, bool stripMetallicIfNonMetal)
+        {
+            if (_map.TryGetValue(m.Pointer, out var known) && known.Material == m) return;
+            bool metal = LooksMetal(m);
+            float origMet = m.GetFloat("_Metallic");
+            float origGloss = m.GetFloat("_Glossiness");
+            float origScale = m.GetFloat("_GlossMapScale");
+            float cap = metal ? _tuning.MetalGloss : maxGloss;
+
+            bool needMet = stripMetallicIfNonMetal && !metal && origMet > 0.01f;
+            bool needGloss = origGloss > cap + 0.005f;
+            bool needScale = origScale > cap + 0.005f;
+            if (!needMet && !needGloss && !needScale) return;
+
+            var saved = new Saved
+            {
+                Material = m,
+                Metal = metal,
+                Capped = true,
+                Metallic = origMet,
+                Gloss = origGloss,
+                GlossScale = origScale,
+            };
+            if (needMet)
+            {
+                saved.ChangedMetallic = true;
+                saved.WrittenMetallic = 0f;
+                m.SetFloat("_Metallic", 0f);
+            }
+            if (needGloss)
+            {
+                saved.ChangedGloss = true;
+                saved.WrittenGloss = cap;
+                m.SetFloat("_Glossiness", cap);
+            }
+            if (needScale)
+            {
+                saved.ChangedGlossScale = true;
+                saved.WrittenGlossScale = cap;
+                m.SetFloat("_GlossMapScale", cap);
+            }
+            _map[m.Pointer] = saved;
         }
 
         void Asphalt(Material m)
         {
             if (_asphalt.TryGetValue(m.Pointer, out var known) && known.Material == m) return;
-            _asphalt[m.Pointer] = new Saved
+            float origGloss = m.GetFloat("_Glossiness");
+            float origScale = m.GetFloat("_GlossMapScale");
+            float target = _tuning.AsphaltGloss;
+            var saved = new Saved
             {
-                Material = m, ReflectionsOff = m.IsKeywordEnabled("_GLOSSYREFLECTIONS_OFF"), GlossScale = m.GetFloat("_GlossMapScale"),
-                WrittenGloss = _tuning.AsphaltGloss,
-                GlossyReflections = m.HasProperty("_GlossyReflections") ? m.GetFloat("_GlossyReflections") : 0f,
+                Material = m,
+                Gloss = origGloss,
+                GlossScale = origScale,
+                ChangedGloss = origGloss > target + 0.005f,
+                WrittenGloss = Math.Min(origGloss, target),
+                ChangedGlossScale = true,
+                WrittenGlossScale = target,
             };
-            m.DisableKeyword("_GLOSSYREFLECTIONS_OFF");
-            if (m.HasProperty("_GlossyReflections")) m.SetFloat("_GlossyReflections", 1f);
-            m.SetFloat("_GlossMapScale", _tuning.AsphaltGloss);
+            _asphalt[m.Pointer] = saved;
+            if (saved.ChangedGloss) m.SetFloat("_Glossiness", saved.WrittenGloss);
+            m.SetFloat("_GlossMapScale", saved.WrittenGlossScale);
         }
 
-        // Nome "wet*" ou mapa de poças Wet_Asphalt.
-        static bool IsAsphalt(Material m)
+        internal void ApplyTuning()
         {
-            if (m.name.StartsWith("wet", StringComparison.OrdinalIgnoreCase)) return true;
+            foreach (var s in _map.Values)
+            {
+                var m = s.Material;
+                if (m == null) continue;
+                float target = s.Metal ? _tuning.MetalGloss : _tuning.MapGloss;
+                if (s.ChangedGloss && Mathf.Approximately(m.GetFloat("_Glossiness"), s.WrittenGloss))
+                {
+                    s.WrittenGloss = s.Capped ? Math.Min(s.Gloss, target) : target;
+                    m.SetFloat("_Glossiness", s.WrittenGloss);
+                }
+                if (s.ChangedGlossScale && Mathf.Approximately(m.GetFloat("_GlossMapScale"), s.WrittenGlossScale))
+                {
+                    s.WrittenGlossScale = s.Capped ? Math.Min(s.GlossScale, target) : target;
+                    m.SetFloat("_GlossMapScale", s.WrittenGlossScale);
+                }
+            }
+            foreach (var s in _asphalt.Values)
+            {
+                var m = s.Material;
+                if (m == null) continue;
+                float target = _tuning.AsphaltGloss;
+                if (s.ChangedGloss && Mathf.Approximately(m.GetFloat("_Glossiness"), s.WrittenGloss))
+                {
+                    s.WrittenGloss = Math.Min(s.Gloss, target);
+                    m.SetFloat("_Glossiness", s.WrittenGloss);
+                }
+                if (s.ChangedGlossScale && Mathf.Approximately(m.GetFloat("_GlossMapScale"), s.WrittenGlossScale))
+                {
+                    s.WrittenGlossScale = target;
+                    m.SetFloat("_GlossMapScale", target);
+                }
+            }
+        }
+
+        // Nome "wet*" / "asphalt*" / "asfalto*", objeto "_wetsurface*" ou mapa de poças Wet_Asphalt.
+        static bool IsAsphalt(Material m, string rendererName)
+        {
+            if (m.name.StartsWith("wet", StringComparison.OrdinalIgnoreCase)
+                || m.name.StartsWith("asphalt", StringComparison.OrdinalIgnoreCase)
+                || m.name.StartsWith("asfalto", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (rendererName.Contains("_wetsurface", StringComparison.OrdinalIgnoreCase)) return true;
             var gloss = m.HasProperty("_MetallicGlossMap") ? m.GetTexture("_MetallicGlossMap") : null;
             return gloss != null && gloss.name.Contains("Wet_Asphalt", StringComparison.OrdinalIgnoreCase);
         }
@@ -97,6 +286,21 @@ namespace BetterGraphics.Engine
             string name = (texture != null ? texture.name : "") + " " + m.name;
             foreach (var word in MetalWords)
                 if (name.Contains(word, StringComparison.OrdinalIgnoreCase)) return true;
+            // "aco" só como palavra isolada (evita falsos positivos em "espaco", "terraco", "terracota", "buraco").
+            return ContainsToken(name, "aco");
+        }
+
+        static bool ContainsToken(string text, string token)
+        {
+            int idx = 0;
+            while ((idx = text.IndexOf(token, idx, StringComparison.OrdinalIgnoreCase)) >= 0)
+            {
+                bool leftOk = idx == 0 || !char.IsLetter(text[idx - 1]);
+                int end = idx + token.Length;
+                bool rightOk = end >= text.Length || !char.IsLetter(text[end]);
+                if (leftOk && rightOk) return true;
+                idx = end;
+            }
             return false;
         }
 
@@ -107,18 +311,21 @@ namespace BetterGraphics.Engine
             {
                 var m = s.Material;
                 if (m == null) continue;
-                if (s.MetalMap && !m.IsKeywordEnabled("_METALLICGLOSSMAP")) m.EnableKeyword("_METALLICGLOSSMAP");
-                if (s.SpecMap && !m.IsKeywordEnabled("_SPECGLOSSMAP")) m.EnableKeyword("_SPECGLOSSMAP");
-                if (m.GetFloat("_Metallic") == s.WrittenMetallic) m.SetFloat("_Metallic", s.Metallic);
-                if (m.GetFloat("_Glossiness") == s.WrittenGloss) m.SetFloat("_Glossiness", s.Gloss);
+                if (s.StrippedMaps)
+                {
+                    if (s.MetalMap && !m.IsKeywordEnabled("_METALLICGLOSSMAP")) m.EnableKeyword("_METALLICGLOSSMAP");
+                    if (s.SpecMap && !m.IsKeywordEnabled("_SPECGLOSSMAP")) m.EnableKeyword("_SPECGLOSSMAP");
+                }
+                if (s.ChangedMetallic && Mathf.Approximately(m.GetFloat("_Metallic"), s.WrittenMetallic)) m.SetFloat("_Metallic", s.Metallic);
+                if (s.ChangedGloss && Mathf.Approximately(m.GetFloat("_Glossiness"), s.WrittenGloss)) m.SetFloat("_Glossiness", s.Gloss);
+                if (s.ChangedGlossScale && Mathf.Approximately(m.GetFloat("_GlossMapScale"), s.WrittenGlossScale)) m.SetFloat("_GlossMapScale", s.GlossScale);
             }
             foreach (var s in _asphalt.Values)
             {
                 var m = s.Material;
                 if (m == null) continue;
-                if (s.ReflectionsOff && !m.IsKeywordEnabled("_GLOSSYREFLECTIONS_OFF")) m.EnableKeyword("_GLOSSYREFLECTIONS_OFF");
-                if (m.HasProperty("_GlossyReflections") && m.GetFloat("_GlossyReflections") == 1f) m.SetFloat("_GlossyReflections", s.GlossyReflections);
-                if (m.GetFloat("_GlossMapScale") == s.WrittenGloss) m.SetFloat("_GlossMapScale", s.GlossScale);
+                if (s.ChangedGloss && Mathf.Approximately(m.GetFloat("_Glossiness"), s.WrittenGloss)) m.SetFloat("_Glossiness", s.Gloss);
+                if (s.ChangedGlossScale && Mathf.Approximately(m.GetFloat("_GlossMapScale"), s.WrittenGlossScale)) m.SetFloat("_GlossMapScale", s.GlossScale);
             }
             Forget();
         }

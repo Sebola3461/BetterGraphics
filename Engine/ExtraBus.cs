@@ -77,7 +77,7 @@ namespace BetterGraphics.Engine
                     {
                         if (material == null || material.shader == null) continue;
                         string name = material.shader.name ?? "";
-                        if (IsExtraShader(name) || IsPigletShader(name)) return true;
+                        if (IsExtraShader(name)) return true;
                     }
                 }
             }

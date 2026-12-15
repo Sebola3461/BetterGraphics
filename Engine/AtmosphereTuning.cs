@@ -7,30 +7,32 @@ namespace BetterGraphics.Engine
     internal sealed class AtmosphereTuning
     {
         readonly MelonPreferences_Entry<float> _aerosol, _mieG, _groundAlbedo, _sunIntensity, _sunDiskMax, _cityGlow;
-        readonly MelonPreferences_Entry<float> _hazeHeight, _fogMatch, _moonAngle, _moonGlow, _ambient, _skyBrightness, _skyBrightnessLowSun, _enviroSkyFog, _cloudExposure, _daySkyBlue, _horizonNeutral, _nightCloudExposure, _nightAmbient, _moonLight;
+        readonly MelonPreferences_Entry<float> _hazeHeight, _fogMatch, _moonAngle, _moonGlow, _ambient, _skyBrightness, _skyBrightnessLowSun, _enviroSkyFog, _cloudExposure, _daySkyBlue, _horizonNeutral, _nightCloudExposure, _nightAmbient, _moonLight, _godRays, _godRaysGlow;
 
         internal AtmosphereTuning(Settings s)
         {
-            _aerosol = s.Tune("SkyAerosol", 1.1f, "Aerossol do céu", "Poeira e umidade em relação ao ar limpo: 1 montanha, 3 a 5 cidade grande; mais deixa o céu esbranquiçado", 0f, 10f, 0.1f);
+            _aerosol = s.Tune("SkyAerosol", 0.75f, "Aerossol do céu", "Poeira e umidade em relação ao ar limpo: 1 montanha, 3 a 5 cidade grande; mais deixa o céu esbranquiçado", 0f, 10f, 0.1f);
             _mieG = s.Tune("SkyMieG", 0.8f, "Brilho em volta do sol", "Concentração do halo do sol (0 a 0,95)", 0f, 0.95f, 0.01f);
             _groundAlbedo = s.Tune("SkyGroundAlbedo", 0.2f, "Albedo do chão", "Média do chão visto de cima (cidade ~0,15 a 0,2)", 0f, 1f, 0.01f);
             _sunIntensity = s.Tune("SkySunIntensity", 3f, "Sol no topo da atmosfera", "Força do sol antes de atravessar o ar; o do chão é este vezes o que passa", 0f, 5f, 0.05f);
             _sunDiskMax = s.Tune("SkySunDiskMax", 400f, "Teto do disco do sol", "O disco real estoura o bloom e pisca", 0f, 2000f, 10f);
-            _cityGlow = s.Tune("SkyCityGlow", 0.01f, "Brilho da cidade no céu", "Poluição luminosa à noite: o céu da cidade não é preto", 0f, 0.2f, 0.001f);
+            _cityGlow = s.Tune("SkyCityGlow", 0.015f, "Brilho da cidade no céu", "Poluição luminosa à noite: o céu da cidade não é preto", 0f, 0.2f, 0.001f);
             _hazeHeight = s.Tune("SkyHazeHeight", 0.35f, "Altura da neblina (km)", "Camada de neblina da cidade e do clima", 0.01f, 3f, 0.01f);
             _fogMatch = s.Tune("SkyFogMatch", 0.5f, "Névoa do clima", "Multiplica a densidade da névoa do Enviro (1 = mesma visibilidade)", 0f, 5f, 0.05f);
             _moonAngle = s.Tune("SkyMoonAngle", 0.035f, "Tamanho da lua", "Meio ângulo do disco (rad); a real é 0,0045, o Enviro exagera para ela aparecer", 0.001f, 0.2f, 0.001f);
             _moonGlow = s.Tune("SkyMoonGlow", 0.001f, "Halo da lua", "Luz da lua espalhada no ar", 0f, 0.05f, 0.0005f);
             _skyBrightness = s.Tune("SkyBrightness", 4.0f, "Brilho do céu com sol alto", "Multiplica só o céu e a névoa, não a luz do sol na cena: acerta a razão céu/chão", 0.1f, 10f, 0.05f);
             _skyBrightnessLowSun = s.Tune("SkyBrightnessLowSun", 3.8f, "Brilho do céu com sol baixo", "Abaixo de 5° de sol; entre 5° e 30° anda até o de sol alto", 0.1f, 10f, 0.05f);
-            _enviroSkyFog = s.Tune("SkyEnviroFog", 100f, "Névoa do Enviro no céu (%)", "Quanto da névoa que o Enviro pinta no céu e nas nuvens fica junto com o céu físico", 0f, 100f, 1f);
-            _cloudExposure = s.Tune("CloudExposure", 3f, "Exposição das nuvens", "Multiplica a exposição das nuvens do Enviro: ao lado do céu físico, mais claro, elas ficavam escuras", 0.2f, 5f, 0.05f);
-            _daySkyBlue = s.Tune("DaySkyBlue", 0.55f, "Azul da luz de cima de dia", "Quanto a luz ambiente de cima puxa para o azul do céu de dia (sombra fria)", 0f, 0.8f, 0.01f);
+            _enviroSkyFog = s.Tune("SkyEnviroFog", 45f, "Névoa do Enviro no céu (%)", "Quanto da névoa que o Enviro pinta no céu e nas nuvens fica junto com o céu físico", 0f, 100f, 1f);
+            _cloudExposure = s.Tune("CloudExposure", 3.4f, "Exposição das nuvens", "Multiplica a exposição das nuvens do Enviro: ao lado do céu físico, mais claro, elas ficavam escuras", 0.2f, 5f, 0.05f);
+            _daySkyBlue = s.Tune("DaySkyBlue", 0.68f, "Azul da luz de cima de dia", "Quanto a luz ambiente de cima puxa para o azul do céu de dia (sombra fria)", 0f, 0.8f, 0.01f);
             _nightCloudExposure = s.Tune("NightCloudExposure", 0.4f, "Exposição das nuvens à noite", "Multiplica a exposição das nuvens do Enviro à noite (1 = a do jogo; nuvem clara de noite parecia fim de tarde nublado)", 0.1f, 3f, 0.05f);
             _moonLight = s.Tune("MoonLight", 0.5f, "Luz da lua", "Multiplica a luz da lua do Enviro: perto do poste o luar é fraco", 0.05f, 1.5f, 0.01f);
-            _nightAmbient = s.Tune("NightAmbient", 0.3f, "Luz ambiente à noite", "Multiplica o ambiente do jogo à noite: ele iluminava tudo por igual e deixava a noite cinza", 0.1f, 1.5f, 0.01f);
-            _horizonNeutral = s.Tune("DayHorizonNeutral", 0.85f, "Neutralidade da luz lateral de dia", "Tira o azul da luz que chega pelos lados e de baixo (lataria branca ao sol ficava azulada)", 0f, 1f, 0.01f);
-            _ambient = s.Tune("SkyAmbient", 2f, "Luz ambiente de dia", "Escala da luz ambiente do Enviro de dia, fora da cabine (preenchimento da sombra)", 0f, 5f, 0.05f);
+            _nightAmbient = s.Tune("NightAmbient", 0.5f, "Luz ambiente à noite", "Multiplica o ambiente do jogo à noite: ele iluminava tudo por igual e deixava a noite cinza", 0.1f, 1.5f, 0.01f);
+            _horizonNeutral = s.Tune("DayHorizonNeutral", 0.45f, "Neutralidade da luz lateral de dia", "Tira o azul da luz que chega pelos lados e de baixo (lataria branca ao sol ficava azulada)", 0f, 1f, 0.01f);
+            _ambient = s.Tune("SkyAmbient", 2.75f, "Luz ambiente de dia", "Escala da luz ambiente do Enviro de dia (preenchimento da sombra)", 0f, 5f, 0.05f);
+            _godRays = s.Tune("GodRays", 0.55f, "Raios de sol (God Rays)", "Intensidade dos raios solares passando por árvores, nuvens e teto (0 desliga)", 0f, 1.5f, 0.05f);
+            _godRaysGlow = s.Tune("GodRaysGlow", 0.6f, "Brilho do contraluz", "Ar dourado em volta do sol, mais forte ao longe; não clareia o ônibus perto da câmera (0 desliga)", 0f, 2f, 0.05f);
         }
 
         internal float Aerosol => System.Math.Max(0f, _aerosol.Value);
@@ -53,5 +55,7 @@ namespace BetterGraphics.Engine
         internal float NightAmbient => System.Math.Clamp(_nightAmbient.Value, 0.1f, 1.5f);
         internal float DayHorizonNeutral => System.Math.Clamp(_horizonNeutral.Value, 0f, 1f);
         internal float Ambient => System.Math.Max(0f, _ambient.Value);
+        internal float GodRays => System.Math.Clamp(_godRays.Value, 0f, 1.5f);
+        internal float GodRaysGlow => System.Math.Clamp(_godRaysGlow.Value, 0f, 2f);
     }
 }

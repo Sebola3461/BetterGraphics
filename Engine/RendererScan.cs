@@ -12,8 +12,8 @@ namespace BetterGraphics.Engine
     internal sealed class RendererScan
     {
         // A lista inteira da cena custa 5 a 12 ms (FindObjectsOfType com ~11 mil renderers, medido na E3): refeita a cada
-        // 30 s, e só com a fila vazia; o que entra no mapa nesse meio tempo espera até a próxima.
-        const float ListIntervalS = 30f;
+        // 6 s (só com a fila vazia) para bairros novos e tráfego não ficarem com basicwhite brilhante por meio minuto.
+        const float ListIntervalS = 6f;
         // Elementos do Il2CppArray começam depois de classe, monitor, limites e tamanho.
         static readonly int ArrayHeader = 4 * IntPtr.Size;
         // UnityEngine.Object.m_CachedPtr (o objeto nativo), primeiro campo depois do cabeçalho (0x10 no dump.cs).

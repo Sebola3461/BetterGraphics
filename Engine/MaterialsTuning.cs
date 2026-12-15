@@ -12,12 +12,12 @@ namespace BetterGraphics.Engine
 
         internal MaterialsTuning(Settings s)
         {
-            _mapGloss = s.Tune("MapGloss", 0.2f, "Lisura do mapa", "Concreto, reboco e parede do mapa (o carregador deixava tudo semimetal)", 0f, 1f, 0.01f);
-            _metalGloss = s.Tune("MapMetalGloss", 0.6f, "Lisura do metal do mapa", "Peças cujo nome diz metal (inox, aço, alumínio)", 0f, 1f, 0.01f);
-            _asphaltGloss = s.Tune("AsphaltDryGloss", 0.3f, "Brilho do asfalto seco", "Reflexo leve do asfalto e da calçada secos", 0f, 1f, 0.01f);
-            _coatSmoothness = s.Tune("CoatSmoothness", 0.95f, "Lisura do verniz", "1 = espelho; verniz novo ~0,95, gasto ~0,8", 0f, 1f, 0.01f);
-            _coatStrength = s.Tune("CoatStrength", 0.6f, "Força do verniz", "0 = tinta sem verniz", 0f, 1f, 0.01f);
-            _paintBase = s.Tune("PaintBaseSmoothness", 0.5f, "Lisura da tinta", "Tinta embaixo do verniz", 0f, 1f, 0.01f);
+            _mapGloss = s.Tune("MapGloss", 0.06f, "Lisura do mapa", "Concreto, reboco e parede do mapa (mais baixo = mais fosco)", 0f, 1f, 0.01f);
+            _metalGloss = s.Tune("MapMetalGloss", 0.55f, "Lisura do metal do mapa", "Peças cujo nome diz metal (inox, aço, alumínio)", 0f, 1f, 0.01f);
+            _asphaltGloss = s.Tune("AsphaltDryGloss", 0.10f, "Brilho do asfalto seco", "Asfalto e calçada secos (fosco no seco; na chuva o molhado sobe sozinho)", 0f, 1f, 0.01f);
+            _coatSmoothness = s.Tune("CoatSmoothness", 0.90f, "Lisura do verniz", "1 = espelho; verniz novo ~0,92, gasto ~0,8", 0f, 1f, 0.01f);
+            _coatStrength = s.Tune("CoatStrength", 0.50f, "Força do verniz", "0 = tinta sem verniz", 0f, 1f, 0.01f);
+            _paintBase = s.Tune("PaintBaseSmoothness", 0.30f, "Lisura da tinta", "Tinta embaixo do verniz", 0f, 1f, 0.01f);
             _glassSide = s.Tune("GlassSideTransmission", 0.9f, "Janelas laterais", "Luz que atravessa o fumê das janelas (1 = vidro incolor). O vidro nunca fica mais escuro que o do jogo abaixo da meta da foto (lum 45)", 0f, 1f, 0.01f);
             _glassFront = s.Tune("GlassFrontTransmission", 0.85f, "Para-brisa", "Luz que atravessa o para-brisa e os vidros de frente e trás", 0f, 1f, 0.01f);
             _glassInside = s.Tune("GlassInsideTransmission", 0.9f, "Vidro visto de dentro", "O fumê quase não escurece a vista de dentro do ônibus", 0f, 1f, 0.01f);

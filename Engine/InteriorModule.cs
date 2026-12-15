@@ -38,6 +38,7 @@ namespace BetterGraphics.Engine
         Material _material;
         Mesh _screen;
         CommandBuffer _buffer;
+        Camera.CameraCallback _preRender;
         Camera _camera;
         ModuleTier _tier;
 
@@ -53,7 +54,7 @@ namespace BetterGraphics.Engine
 
         internal sealed class InteriorTuning
         {
-            readonly MelonLoader.MelonPreferences_Entry<float> _strength, _bounce, _glassTone, _crevice;
+            readonly MelonLoader.MelonPreferences_Entry<float> _strength, _bounce, _glassTone, _crevice, _nightFill;
 
             internal InteriorTuning(Settings s)
             {
@@ -61,18 +62,23 @@ namespace BetterGraphics.Engine
                 _bounce = s.Tune("InteriorBounce", 0.22f, "Rebate interno no salão", "Quanto teto, piso e bancos devolvem de luz indireta", 0f, 0.6f, 0.02f);
                 _glassTone = s.Tune("InteriorGlassTone", 0.85f, "Transmissão das janelas (salão)", "Quanto da luz externa atravessa os vidros para o salão", 0.2f, 1f, 0.05f);
                 _crevice = s.Tune("InteriorCrevice", 0.45f, "Vincos da cabine", "Oclusão métrica nos cantos do painel, difusores, volante e colunas (0 desliga)", 0f, 1.5f, 0.05f);
+                _nightFill = s.Tune("CabinNightFill", 0.07f, "Luz da cabine à noite", "Preenchimento do painel, bancos e salão à noite, além da luz que entra pelas janelas (0 desliga)", 0f, 1f, 0.01f);
             }
 
             internal float Strength => Math.Clamp(_strength.Value, 0f, 1.5f);
             internal float Bounce => Math.Clamp(_bounce.Value, 0f, 0.6f);
             internal float GlassTone => Math.Clamp(_glassTone.Value, 0.2f, 1f);
             internal float Crevice => Math.Clamp(_crevice.Value, 0f, 1.5f);
+            internal float NightFill => Math.Clamp(_nightFill.Value, 0f, 1f);
         }
 
         internal InteriorModule(Settings settings) => _tuning = new InteriorTuning(settings);
 
         public string Id => ModuleIds.Interior;
         public IReadOnlyList<string> Effects => Owned;
+
+        // O passe que escurece o salão pelas janelas está desenhando (fora dele: Fase Extra, módulo desligado, sem mapa).
+        internal static bool Darkening => _active != null && _active._buffer != null;
 
         internal static bool TryGetSaloonGrade(out Matrix4x4 matrix)
         {
@@ -159,11 +165,7 @@ namespace BetterGraphics.Engine
         void UpdateUniforms(Camera cam, Transform bus)
         {
             if (_buffer == null || _material == null) return;
-            var vp = GL.GetGPUProjectionMatrix(cam.projectionMatrix, true) * cam.worldToCameraMatrix;
-            _material.SetMatrix("_BG_InvVP", vp.inverse);
-            SaloonGrade(out var grade);
-            _material.SetMatrix("_BG_MundoGrade", grade);
-            _material.SetMatrix("_BG_MundoBus", Matrix4x4.Rotate(Quaternion.Inverse(bus.rotation)));
+            UpdateView(cam, bus);
             _material.SetVector("_BG_GradeTam", _grade.size);
 
             float* sh = stackalloc float[27];
@@ -177,10 +179,30 @@ namespace BetterGraphics.Engine
             _material.SetVector("_BG_SHC", new Vector4(sh[8], sh[17], sh[26], 1f));
             float bounce = _tuning.Bounce * Mathf.Clamp01(_openness * 4f);
             _material.SetVector("_BG_Rebate", new Vector4(sh[0] * bounce, sh[9] * bounce, sh[18] * bounce, 0f));
+            // Levemente frio, como a luz da cidade e do painel azulado vista à noite.
+            float elevation = EnviroSun.ElevationDegrees();
+            float fill = float.IsNaN(elevation) ? 0f : _tuning.NightFill * Core.ExposureContext.NightFromSun(elevation);
+            _material.SetVector("_BG_NightFill", new Vector4(fill * 0.92f, fill * 0.96f, fill * 1.08f, 0f));
             float tierScale = _tier >= ModuleTier.High ? 1f : _tier == ModuleTier.Medium ? 0.85f : 0.7f;
             _material.SetFloat("_BG_Forca", _tuning.Strength * tierScale);
             _material.SetFloat("_BG_Cavidade", _tier >= ModuleTier.Medium ? _tuning.Crevice * tierScale : 0f);
             _material.SetFloat("_BG_Debug", 0f);
+        }
+
+        // Câmera e ônibus como serão desenhados: o módulo roda antes de a câmera do jogo andar no quadro, então isto se
+        // repete no pré-render.
+        void UpdateView(Camera cam, Transform bus)
+        {
+            var vp = GL.GetGPUProjectionMatrix(cam.projectionMatrix, true) * cam.worldToCameraMatrix;
+            _material.SetMatrix("_BG_InvVP", vp.inverse);
+            SaloonGrade(out var grade);
+            _material.SetMatrix("_BG_MundoGrade", grade);
+            _material.SetMatrix("_BG_MundoBus", Matrix4x4.Rotate(Quaternion.Inverse(bus.rotation)));
+        }
+
+        void OnPreRender(Camera cam)
+        {
+            if (cam == _camera && _buffer != null && _material != null && _bus != null) UpdateView(cam, _bus);
         }
 
         bool SaloonGrade(out Matrix4x4 matrix)
@@ -211,10 +233,13 @@ namespace BetterGraphics.Engine
             _buffer.DrawMesh(_screen, Matrix4x4.identity, _material, 0, 0);
             cam.AddCommandBuffer(CameraEvent.BeforeReflections, _buffer);
             _camera = cam;
+            _preRender ??= (Camera.CameraCallback)OnPreRender;
+            try { Camera.onPreRender += _preRender; } catch { }
         }
 
         void RemoveBuffer()
         {
+            if (_preRender != null) try { Camera.onPreRender -= _preRender; } catch { }
             if (_buffer != null && _camera != null) _camera.RemoveCommandBuffer(CameraEvent.BeforeReflections, _buffer);
             _buffer?.Release();
             _buffer = null;

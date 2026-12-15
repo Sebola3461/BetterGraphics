@@ -267,7 +267,18 @@ Shader "BetterGraphics/ClearCoat"
                 float3 env = DecodeHDR(UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, dir, mip), unity_SpecCube0_HDR);
 
                 UNITY_LIGHT_ATTENUATION(atten, i, i.world);
-                float3 sun = _LightColor0.rgb * CoatSpecular(N, V, normalize(_WorldSpaceLightPos0.xyz), coatSmooth) * atten;
+                float3 L = normalize(_WorldSpaceLightPos0.xyz);
+                float NoL = saturate(dot(N, L));
+                // Sonda sem sombra captura céu/sol HDR atrás do ônibus: em sombra ou de costas para o sol, o reflexo
+                // voltado para a direção do sol está ocluído e não pode pintar peças escuras com a cor do céu.
+                float litFactor = saturate(atten * smoothstep(0.0, 0.25, NoL));
+                float sunCone = pow(saturate(dot(normalize(dir), L)), 2.5);
+                float envLum = dot(env, float3(0.2126, 0.7152, 0.0722));
+                if (envLum > 1.0) env *= (1.0 + log(1.0 + envLum - 1.0) * 0.30) / envLum;
+                env *= lerp(0.18, 1.0, litFactor) * lerp(1.0 - 0.85 * sunCone, 1.0, litFactor);
+                F *= lerp(0.45 + 0.55 * NoV, 1.0, litFactor);
+
+                float3 sun = _LightColor0.rgb * CoatSpecular(N, V, L, coatSmooth) * atten;
 
                 return float4((env * F + sun) * k, F * k);
             }

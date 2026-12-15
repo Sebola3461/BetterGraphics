@@ -10,7 +10,7 @@ namespace BetterGraphics.Engine
 
         internal ReflectionsTuning(Settings s)
         {
-            _probeIntensity = s.Tune("ReflectionProbeIntensity", 1f, "Força dos reflexos", "Intensidade da sonda de reflexo em volta do ônibus", 0.1f, 2f, 0.05f);
+            _probeIntensity = s.Tune("ReflectionProbeIntensity", 0.65f, "Força dos reflexos", "Intensidade da sonda de reflexo em volta do ônibus", 0.1f, 2f, 0.05f);
             _probeInterval = s.Tune("ReflectionProbeInterval", 0.35f, "Intervalo da sonda (s)", "Cadência de atualização da sonda quando o ônibus anda (maior = menos CPU)", 0.1f, 3f, 0.05f);
             _stationaryInterval = s.Tune("ReflectionStationaryInterval", 2f, "Intervalo parado (s)", "Cadência da sonda com o ônibus parado", 0.5f, 6f, 0.25f);
             _interiorProbe = s.Tune("InteriorReflectionProbe", 1f, "Sonda do salão", "1 = sonda própria dentro do ônibus (evita reflexo do céu no painel e piso à noite); 0 = desliga", 0f, 1f, 1f);

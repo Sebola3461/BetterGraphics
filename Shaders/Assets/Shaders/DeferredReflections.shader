@@ -40,6 +40,7 @@ Shader "Hidden/BetterGraphics/DeferredReflections"
             float4 _BG_ReflShelterArea;   // x, z do centro, 1/lado, 1 se existe
             float _BG_ReflSkyUndo;        // 1 / escala de céu da câmera já aplicada ao reflexo padrão
             float _BG_ReflDebug;
+            float3 _BG_AtmSunDir;         // direção do sol (global da PhysicalSky) para oclusão em contraluz
 
             half3 DistanceFromAABB(half3 p, half3 mn, half3 mx) { return max(max(p - mx, mn - p), half3(0, 0, 0)); }
 
@@ -114,13 +115,37 @@ Shader "Hidden/BetterGraphics/DeferredReflections"
 
                 if (!boxed) env *= _BG_ReflSkyUndo * SkyAlong(worldPos, R);
 
+                // Comprime picos HDR da sonda sem sombra (disco do sol/horizonte/céu 4x) e atenua superfícies de costas
+                // para o sol (contraluz / sombra própria) em TODOS os ângulos — inclusive vistas de frente (NoV ~ 1) e
+                // bordas rasantes (pneus, rodas, frisos escuros) — para não pintar áreas sombreadas com a cor do céu.
+                float envLum = dot(env, float3(0.2126, 0.7152, 0.0722));
+                if (envLum > 1.0) env *= (1.0 + log(1.0 + envLum - 1.0) * 0.30) / envLum;
+                float sunLen = length(_BG_AtmSunDir);
+                if (sunLen > 0.1 && _BG_AtmSunDir.y > -0.05)
+                {
+                    float3 sunDir = _BG_AtmSunDir / sunLen;
+                    float backlit = 1.0 - smoothstep(-0.08, 0.25, dot(N, sunDir));
+                    float sunCone = pow(saturate(dot(normalize(R), sunDir)), 2.5);
+                    float backlitDamp = lerp(1.0, 0.28, backlit)
+                        * lerp(1.0, 0.35, backlit * (1.0 - NoV))
+                        * lerp(1.0, 0.25, backlit * sunCone);
+                    env *= backlitDamp;
+                }
+
                 float2 ab = EnvBrdf(perceptual, NoV);
                 float3 F0 = data.specularColor;
+                float maxF0 = max(F0.r, max(F0.g, F0.b));
                 float3 energy = 1.0 + F0 * (1.0 / max(ab.x + ab.y, 0.05) - 1.0);
                 float a = perceptual * perceptual;
                 float so = saturate(pow(NoV + data.occlusion, exp2(-16.0 * a - 1.0)) - 1.0 + data.occlusion);
+                // Dielétricos ásperos/semifoscos (concreto, reboco, asfalto seco, borracha, pneus, frisos) têm
+                // micro-oclusão forte e não devem ganhar contorno brilhante de Fresnel nem refletir o céu HDR;
+                // metais (F0 alto) e superfícies lisas/molhadas ficam intactos.
+                float metalness = saturate((maxF0 - 0.08) / 0.12);
+                float matteFade = lerp(smoothstep(0.08, 0.36, data.smoothness), 1.0, metalness);
+                float grazingFade = lerp(smoothstep(0.10, 0.50, data.smoothness), 1.0, metalness);
                 // Especular zero (borracha do pneu) não reflete nada, nem de lado.
-                float3 rgb = env * (F0 * ab.x + ab.y) * energy * so * saturate(max(F0.r, max(F0.g, F0.b)) * 50.0);
+                float3 rgb = env * (F0 * ab.x + ab.y * grazingFade) * energy * so * matteFade * saturate(maxF0 * 50.0);
                 if (_BG_ReflDebug > 0.5) rgb = boxed ? float3(0, so, 0) : float3(so * SkyAlong(worldPos, R), 0, 0);
 
                 half3 dist = DistanceFromAABB(worldPos, unity_SpecCube0_BoxMin.xyz, unity_SpecCube0_BoxMax.xyz);

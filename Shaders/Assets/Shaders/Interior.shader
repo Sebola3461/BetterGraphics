@@ -28,6 +28,7 @@ Shader "Hidden/BetterGraphics/Interior"
             float4 _BG_GradeTam;             // tamanho do salão em metros (para o esmaecer nas bordas)
             float4 _BG_SHAr, _BG_SHAg, _BG_SHAb, _BG_SHBr, _BG_SHBg, _BG_SHBb, _BG_SHC;
             float4 _BG_Rebate;               // irradiância/π que paredes e teto devolvem (rgb)
+            float4 _BG_NightFill;            // irradiância/π de preenchimento à noite (rgb), independente das janelas
             float _BG_Forca;
             float _BG_Cavidade;
             float _BG_Debug;
@@ -148,6 +149,9 @@ Shader "Hidden/BetterGraphics/Interior"
 
                 float3 fora = Ambiente(n);
                 float3 novo = (vn * fora * lerp(0.84, 1.0, saturate(nl.y * 0.5 + 0.55)) + (1.0 - vn) * _BG_Rebate.rgb * upShade) * cavity;
+                // À noite a sonda de fora é quase zero e o painel e os bancos iam a preto puro; o preenchimento fica no
+                // lugar do brilho dos instrumentos, da cidade pelos vidros e da adaptação do olho.
+                novo += _BG_NightFill.rgb * upShade * cavity;
                 return float4(gb0.rgb * gb0.a * (novo - fora) * saturate(peso), 0.0);
             }
             ENDCG

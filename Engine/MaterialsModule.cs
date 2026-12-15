@@ -11,12 +11,14 @@ namespace BetterGraphics.Engine
     {
         static readonly IReadOnlyList<string> Owned = new[] { Core.Effects.MapMaterials, Core.Effects.VehicleGlass, Core.Effects.VehiclePaint };
 
+        readonly Settings _settings;
         readonly MaterialsTuning _tuning;
         readonly MapSurfaces _map;
         readonly VehicleSurfaces _vehicles;
         readonly RendererScan _scan;
         const float PruneIntervalS = 10f;
         float _nextPrune;
+        int _appliedTuning = -1;
         readonly Dictionary<IntPtr, bool> _vehicleRoots = new();
         readonly HashSet<IntPtr> _expandedRoots = new();
         ModuleTier _tier;
@@ -25,6 +27,7 @@ namespace BetterGraphics.Engine
 
         internal MaterialsModule(Settings settings)
         {
+            _settings = settings;
             _tuning = new MaterialsTuning(settings);
             _map = new MapSurfaces(_tuning);
             _vehicles = new VehicleSurfaces(_tuning);
@@ -63,6 +66,12 @@ namespace BetterGraphics.Engine
         {
             var camera = GameplayCamera.Current;
             if (camera == null) return;
+            if (_appliedTuning != _settings.TuningVersion)
+            {
+                _appliedTuning = _settings.TuningVersion;
+                _map.ApplyTuning();
+                _vehicles.ApplyTuning();
+            }
             _scan.Step(_tuning.ScanMs);
             _vehicles.Frame(VehicleBody.Contains(camera.transform.position));
             if (Time.unscaledTime < _nextPrune) return;
@@ -83,7 +92,7 @@ namespace BetterGraphics.Engine
                 var material = materials[i];
                 if (material == null || material.name.StartsWith("BetterGraphics_", StringComparison.Ordinal)) continue;
                 string shader = material.shader != null ? material.shader.name : "";
-                _map.Consider(material, shader, vehicle);
+                if (!full || !vehicle) _map.Consider(material, shader, vehicle, renderer.name);
                 if (full && vehicle && _vehicles.Consider(renderer, material, shader, materials.Length) && _expandedRoots.Add(renderer.transform.root.Pointer))
                     _scan.EnqueueHierarchy(renderer.transform.root);
             }

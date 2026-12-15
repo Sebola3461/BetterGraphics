@@ -123,7 +123,9 @@ namespace BetterGraphics.Engine
 
         static void SetDeferredGlobals()
         {
-            Shader.SetGlobalFloat("_BG_ReflSkyUndo", 1f);
+            // A sonda de céu (sem caixa) captura o skybox físico multiplicado por SkyBrightness (~4x): compensa parte
+            // desse ganho no passe deferred para não deixar superfícies distantes ou foscas com véu brilhante.
+            Shader.SetGlobalFloat("_BG_ReflSkyUndo", 0.35f);
             if (!RainModule.ShelterActive) Shader.SetGlobalVector("_BG_ReflShelterArea", Vector4.zero);
         }
 

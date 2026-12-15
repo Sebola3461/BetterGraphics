@@ -59,17 +59,22 @@ namespace BetterGraphics.Engine
         {
             _tier = tier;
             _appliedTuning = -1;
+            NativeConflictPatches.SuppressPost = true;
+            GamePostSuppressor.EnforceNoGameVisualEffects();
             Retarget();
         }
 
         public void Disable()
         {
             Release();
+            NativeConflictPatches.SuppressPost = false;
             _tier = ModuleTier.Off;
         }
 
         public void OnGameStateChanged(GameStateChange change)
         {
+            if ((change & (GameStateChange.Scene | GameStateChange.Phase)) != 0)
+                GamePostSuppressor.EnforceNoGameVisualEffects();
             if ((change & (GameStateChange.Camera | GameStateChange.Scene | GameStateChange.Phase)) != 0) Retarget();
         }
 
@@ -79,6 +84,7 @@ namespace BetterGraphics.Engine
             {
                 if (Time.unscaledTime < _nextRetarget) return;
                 _nextRetarget = Time.unscaledTime + RetargetIntervalS;
+                GamePostSuppressor.EnforceNoGameVisualEffects();
                 Retarget();
                 return;
             }
@@ -136,6 +142,7 @@ namespace BetterGraphics.Engine
         void Release()
         {
             _suppressor.RestoreAll();
+            if (_tier != ModuleTier.Off) NativeConflictPatches.SuppressPost = true;
             _volume?.Detach();
             if (_addedLayer != null)
             {
@@ -282,12 +289,13 @@ namespace BetterGraphics.Engine
             grade.Saturation += _tuning.GoldenSaturation * _bakedGolden;
             grade.Tint += _tuning.GoldenTint * _bakedGolden;
             _bakedCabin = _context.Cabin;
-            grade.Contrast += (_tuning.CabinContrast - grade.Contrast) * _bakedCabin;
+            float cabinContrast = Math.Max(grade.Contrast * 0.85f, _tuning.CabinContrast);
+            grade.Contrast += (cabinContrast - grade.Contrast) * _bakedCabin;
             // À noite a rua quer pretos fundos (pé alto) e o interior quer o painel e o salão legíveis: a cabine tem o seu pé.
             float cabinToe = _tuning.DayToe + (_tuning.CabinNightToe - _tuning.DayToe) * _bakedNight;
             grade.Toe += (cabinToe - grade.Toe) * _bakedCabin;
-            // Dentro da cabine a sombra é o painel e o salão: azulados ficavam frios e sujos.
-            grade.ShadowCool *= 1f - _bakedCabin;
+            // Mantém grande parte do tom frio das sombras externas vistas pelas janelas para não destoar da câmera F1.
+            grade.ShadowCool *= 1f - 0.35f * _bakedCabin;
             return grade;
         }
 

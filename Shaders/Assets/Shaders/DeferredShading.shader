@@ -132,11 +132,18 @@ Shader "Hidden/BetterGraphics/DeferredShading"
                 float d = NoH * NoH * (a2 - 1.0) + 1.0;
                 float D = a2 / (UNITY_PI * d * d + 1e-7);
                 float vis = 0.5 / (NoL * sqrt(NoV * NoV * (1.0 - a2) + a2) + NoV * sqrt(NoL * NoL * (1.0 - a2) + a2) + 1e-5);
-                float3 F = specColor + (1.0 - specColor) * pow(1.0 - LoH, 5.0);
+                float maxF0 = max(specColor.r, max(specColor.g, specColor.b));
+                float metalness = saturate((maxF0 - 0.08) / 0.12);
+                float smoothness = 1.0 - perceptual;
+                // Em dielétricos muito ásperos o Fresnel rasante de Schlick exagerava o brilho do sol em concreto/parede;
+                // amortecemos o pico rasante pela rugosidade mantendo metais e superfícies lisas/molhadas intactos.
+                float3 f90 = lerp(max(specColor, (1.0 - perceptual * 0.78).xxx), float3(1.0, 1.0, 1.0), metalness);
+                float3 F = specColor + (f90 - specColor) * pow(1.0 - LoH, 5.0);
                 float2 ab = EnvBrdf(perceptual, NoV);
                 float3 energy = 1.0 + specColor * (1.0 / max(ab.x + ab.y, 0.05) - 1.0);
+                float matteSpec = lerp(lerp(0.12, 1.0, smoothstep(0.04, 0.25, smoothness)), 1.0, metalness);
                 // Especular zero (borracha do pneu) não brilha nem de lado: o Fresnel de Schlick daria brilho rasante.
-                float3 spec = D * vis * F * energy * UNITY_PI * sphereNorm * saturate(max(specColor.r, max(specColor.g, specColor.b)) * 50.0);
+                float3 spec = D * vis * F * energy * UNITY_PI * sphereNorm * matteSpec * saturate(maxF0 * 50.0);
 
                 // Difuso Burley (sem 1/pi, como a Unity).
                 float fd90 = 0.5 + 2.0 * LoH * LoH * perceptual;

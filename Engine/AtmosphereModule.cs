@@ -16,7 +16,7 @@ namespace BetterGraphics.Engine
         // perto dele alternava os dois céus a cada quadro.
         const float HandBackCover = 0.55f, ResumeCover = 0.45f;
         const float DenseHazeStart = 0.5f, DenseHazeFull = 2f;
-        const float SkyShare = 1.1f, EquatorShare = 1f, GroundShare = 0.7f;
+        const float SkyShare = 1.15f, EquatorShare = 1.05f, GroundShare = 0.85f;
 
         static readonly IReadOnlyList<string> Owned = new[] { Core.Effects.Sky, Core.Effects.SunLight, Core.Effects.AmbientLight };
 
@@ -186,9 +186,10 @@ namespace BetterGraphics.Engine
                 _ambientSaved = true;
             }
             else if (current != _writtenAmbientColor) _baseAmbientColor = current;
-            bool inside = camera != null && VehicleBody.Contains(camera.transform.position);
             // Zona de interior do Enviro (túnel, garagem): a cor dele já vem escurecida, e a escala de dia clarearia o
-            // túnel; lá vale a luz do jogo, como na cabine.
+            // túnel; lá vale a luz do jogo. Na cabine a luz de fora fica igual à da F1 quando o InteriorModule escurece o
+            // salão pelas janelas; sem esse passe, a cabine volta à luz do jogo.
+            bool inside = !InteriorModule.Darkening && camera != null && VehicleBody.Contains(camera.transform.position);
             float gameShare = inside || sky.interiorMode ? 1f : ExposureContext.NightFromSun(EnviroSun.ElevationDegrees());
             float scale = Mathf.Lerp(_tuning.Ambient, 1f, gameShare);
             // À noite o ambiente do jogo iluminava rua e salão por igual: pretos levantados e teto da cabine cinza claro,

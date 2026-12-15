@@ -18,20 +18,23 @@ namespace BetterGraphics.Engine
         static readonly Vector3 OzoneAbsorption = new(1.30e-3f, 1.90e-3f, 0.12e-3f);
         const float RGround = 6360f, RTop = 6460f, MieExtinction = 4.44e-3f, CameraHeightKm = 0.05f;
         const int TransmittanceSteps = 48;
+        // Fração do sol que o ar devolve no contraluz com GodRaysGlow = 1: cerca de 1,3 de luminância junto ao sol baixo.
+        const float GlowScatter = 0.012f;
 
         readonly AtmosphereTuning _tuning;
         readonly AerialFog _fog = new();
+        readonly GodRays _godRays = new();
         readonly float[] _probe = new float[27];
         GetProbe _getProbe;
         bool _noProbe, _noShader;
         Material _lutMaterial, _skyMaterial, _enviroSky;
         RenderTexture _transmittance, _multiScattering, _skyView, _aerial;
         float _builtAerosol = -1f, _builtMieG = -1f, _builtAlbedo = -1f, _builtHaze = -1f, _haze;
-        bool _fogSaved, _origDistanceFog, _origHeightFog;
+        bool _fogSaved, _origDistanceFog, _origHeightFog, _origVolumeLighting, _origDirVolumeLighting;
         IntPtr _fogOwner;
         float _origSkyFog, _origCloudExposure, _writtenSkyFog = float.NaN;
         int _frame = -1;
-        Vector3 _sunColor = Vector3.one;
+        Vector3 _sunColor = Vector3.one, _sunTint = Vector3.one;
         float _skyBrightness = 1f;
         float _sunIntensity;
 
@@ -46,6 +49,7 @@ namespace BetterGraphics.Engine
             var lut = ShaderPackage.Load("AtmosphereLut");
             var sky = ShaderPackage.Load("PhysicalSky");
             if (lut == null || sky == null || !_fog.Prepare()) { _noShader = true; return false; }
+            _godRays.Prepare();
             _lutMaterial = new Material(lut) { hideFlags = HideFlags.DontUnloadUnusedAsset };
             _skyMaterial = new Material(sky) { name = "BetterGraphics_PhysicalSky", hideFlags = HideFlags.DontUnloadUnusedAsset };
             _transmittance = Lut(256, 64, "BetterGraphics_AtmTransmittance");
@@ -83,6 +87,7 @@ namespace BetterGraphics.Engine
             SetSkyMaterial(sky, cover);
             KeepSkybox();
             ApplyFog(sky, aerialFog, camera);
+            _godRays.Frame(aerialFog, camera, SunDirection(sky), _sunColor, _sunTint * (SunScale(cover) * GlowScatter), cover, _tuning.GodRays, _tuning.GodRaysGlow, sky.interiorMode);
         }
 
         void KeepSkybox()
@@ -123,7 +128,18 @@ namespace BetterGraphics.Engine
             // Instância nova do Enviro (troca de cena) pode chegar aqui antes do aviso de cena: recaptura antes de gravar,
             // senão o "original" dela seria o valor do mod.
             if (_fogSaved && sky.Pointer != _fogOwner) _fogSaved = false;
-            if (!_fogSaved) { _fogSaved = true; _fogOwner = sky.Pointer; _origSkyFog = settings.skyFogIntensity; _origDistanceFog = settings.distanceFog; _origHeightFog = settings.heightFog; _origCloudExposure = sky.cloudsSettings.cloudsExposure; _writtenSkyFog = float.NaN; }
+            if (!_fogSaved)
+            {
+                _fogSaved = true;
+                _fogOwner = sky.Pointer;
+                _origSkyFog = settings.skyFogIntensity;
+                _origDistanceFog = settings.distanceFog;
+                _origHeightFog = settings.heightFog;
+                _origCloudExposure = sky.cloudsSettings.cloudsExposure;
+                _origVolumeLighting = sky.volumeLighting;
+                _origDirVolumeLighting = sky.volumeLightSettings != null && sky.volumeLightSettings.dirVolumeLighting;
+                _writtenSkyFog = float.NaN;
+            }
             // Parte da névoa que o Enviro pinta no céu fica (SkyEnviroFog): ela dá às nuvens perto do sol o dourado do
             // horizonte, que o céu físico sozinho não dá. As nuvens ganham exposição própria pelo mesmo motivo.
             // O Enviro muda a névoa do céu com o clima (1,23 limpo, 1,06 Cloudy 4, 2,0 Foggy): o que não é o valor que o
@@ -143,6 +159,13 @@ namespace BetterGraphics.Engine
             }
             settings.distanceFog = !aerialFog && _origDistanceFog;
             settings.heightFog = !aerialFog && _origHeightFog;
+            // O dirVolumeLighting do Enviro roda em [ImageEffectOpaque] (1/4 de resolução + blur bilateral) antes dos
+            // vidros transparentes: em contraluz ele lava peças pretas, caixas de roda e pneus sombreados com um véu
+            // laranja mais claro que as próprias janelas. As nuvens volumétricas continuam independentes e intactas.
+            sky.volumeLighting = false;
+            if (sky.volumeLightSettings != null) sky.volumeLightSettings.dirVolumeLighting = false;
+            var esr = camera != null ? camera.GetComponent<Il2Cpp.EnviroSkyRendering>() : null;
+            if (esr != null) { esr.volumeLighting = false; esr.dirVolumeLighting = false; }
             _fog.Frame(aerialFog, camera);
         }
 
@@ -261,10 +284,21 @@ namespace BetterGraphics.Engine
             var transmittance = SunTransmittance(dir.y, _tuning.Aerosol);
             // O disco (0,27°) entra no horizonte aos poucos.
             transmittance *= Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.0047f, 0.0047f, dir.y));
-            float max = Mathf.Max(transmittance.x, Mathf.Max(transmittance.y, transmittance.z));
-            _sunColor = max > 1e-6f ? transmittance / max : Vector3.one;
+            float rawMax = Mathf.Max(transmittance.x, Mathf.Max(transmittance.y, transmittance.z));
+            // O brilho do contraluz no ar fica com a cor da atmosfera, sem a adaptação de luz do dia: é ele que dá o dourado.
+            _sunTint = rawMax > 1e-6f ? transmittance / rawMax : Vector3.one;
+            // Adaptação cromática diurna (D65): sem referência do zênite, a extinção Rayleigh deixava o sol
+            // amarelado/marrom mesmo ao meio-dia (~0,75 de azul). Normalizando pela transmitância de sol alto,
+            // o meio-dia fica luz diurna limpa/neutra e o pôr do sol continua naturalmente dourado.
+            var dayRef = SunTransmittance(0.85f, _tuning.Aerosol);
+            var adapted = new Vector3(
+                transmittance.x / Mathf.Max(dayRef.x, 1e-4f),
+                transmittance.y / Mathf.Max(dayRef.y, 1e-4f),
+                transmittance.z / Mathf.Max(dayRef.z, 1e-4f));
+            float max = Mathf.Max(adapted.x, Mathf.Max(adapted.y, adapted.z));
+            _sunColor = max > 1e-6f ? adapted / max : Vector3.one;
             // Debaixo de céu fechado quase não há sol direto: a luz chega espalhada pelo céu.
-            _sunIntensity = _tuning.SunIntensity * max * (1f - 0.9f * cover);
+            _sunIntensity = _tuning.SunIntensity * rawMax * (1f - 0.9f * cover);
             // Com o sol baixo o ar tira quase toda a força dele: na hora dourada a luz nunca fica abaixo da que o Enviro
             // dá, e o que está no sol não fica mais apagado que no jogo. A cor continua a da atmosfera.
             _sunIntensity = Mathf.Lerp(_sunIntensity, Mathf.Max(_sunIntensity, enviroIntensity * (1f - 0.9f * cover)), golden);
@@ -311,10 +345,18 @@ namespace BetterGraphics.Engine
                 sky.fogSettings.distanceFog = _origDistanceFog;
                 sky.fogSettings.heightFog = _origHeightFog;
                 sky.cloudsSettings.cloudsExposure = _origCloudExposure;
+                sky.volumeLighting = _origVolumeLighting;
+                if (sky.volumeLightSettings != null) sky.volumeLightSettings.dirVolumeLighting = _origDirVolumeLighting;
+                var cam = GameplayCamera.Current;
+                var esr = cam != null ? cam.GetComponent<Il2Cpp.EnviroSkyRendering>() : null;
+                if (esr != null) { esr.volumeLighting = _origVolumeLighting; esr.dirVolumeLighting = _origDirVolumeLighting; }
             }
             _fogSaved = false;
             _writtenSkyFog = float.NaN;
+            // Vetor zero: o reflexo diferido (que segue ligado sem o céu) entende como "sem sol" e não atenua o contraluz.
+            Shader.SetGlobalVector("_BG_AtmSunDir", Vector4.zero);
             _fog.Remove();
+            _godRays.Remove();
         }
 
         internal void SceneChanged(Il2Cpp.EnviroSky sky)

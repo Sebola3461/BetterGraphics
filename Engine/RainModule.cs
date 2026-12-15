@@ -40,6 +40,7 @@ namespace BetterGraphics.Engine
         Mesh _screen, _rainMesh, _splashMesh;
         CommandBuffer _wetBuffer, _heightBuffer;
         Camera _wetCamera;
+        Camera.CameraCallback _wetPreRender;
         RenderTexture _shelterMap;
         Vector2 _shelterCenter;
         bool _shelterReady, _noWetShader, _noRainShader, _hasPrevCam, _nativeHidden;
@@ -253,19 +254,30 @@ namespace BetterGraphics.Engine
             AttachWetBuffer(camera);
             if (_wetBuffer == null) return;
 
-            var vp = GL.GetGPUProjectionMatrix(camera.projectionMatrix, true) * camera.worldToCameraMatrix;
-            _wetMat.SetMatrix("_BG_InvVP", vp.inverse);
+            UpdateWetView(camera);
             _wetMat.SetFloat("_BG_Umidade", Mathf.Sqrt(wetness * _tuning.Wetness));
             _wetMat.SetFloat("_BG_Chuva", rain);
             _wetMat.SetFloat("_BG_Debug", 0f);
 
-            bool hasBus = InteriorModule.TryGetSaloonGrade(out var grade);
-            _wetMat.SetFloat("_BG_TemOnibus", hasBus ? 1f : 0f);
-            if (hasBus) _wetMat.SetMatrix("_BG_OnibusGrade", grade);
-
             var area = CurrentShelterArea;
             _wetMat.SetVector("_BG_AlturaArea", area);
             if (_shelterReady && _shelterMap != null) _wetMat.SetTexture("_BG_Altura", _shelterMap);
+        }
+
+        // Câmera e ônibus como serão desenhados: o módulo roda antes de a câmera do jogo andar no quadro, então isto se
+        // repete no pré-render.
+        void UpdateWetView(Camera camera)
+        {
+            var vp = GL.GetGPUProjectionMatrix(camera.projectionMatrix, true) * camera.worldToCameraMatrix;
+            _wetMat.SetMatrix("_BG_InvVP", vp.inverse);
+            bool hasBus = InteriorModule.TryGetSaloonGrade(out var grade);
+            _wetMat.SetFloat("_BG_TemOnibus", hasBus ? 1f : 0f);
+            if (hasBus) _wetMat.SetMatrix("_BG_OnibusGrade", grade);
+        }
+
+        void OnWetPreRender(Camera camera)
+        {
+            if (camera == _wetCamera && _wetBuffer != null && _wetMat != null) UpdateWetView(camera);
         }
 
         void AttachWetBuffer(Camera camera)
@@ -292,10 +304,13 @@ namespace BetterGraphics.Engine
             _wetBuffer.ReleaseTemporaryRT(L);
             camera.AddCommandBuffer(CameraEvent.BeforeReflections, _wetBuffer);
             _wetCamera = camera;
+            _wetPreRender ??= (Camera.CameraCallback)OnWetPreRender;
+            try { Camera.onPreRender += _wetPreRender; } catch { }
         }
 
         void RemoveWetBuffer()
         {
+            if (_wetPreRender != null) try { Camera.onPreRender -= _wetPreRender; } catch { }
             if (_wetBuffer != null && _wetCamera != null) _wetCamera.RemoveCommandBuffer(CameraEvent.BeforeReflections, _wetBuffer);
             _wetBuffer?.Release();
             _wetBuffer = null;

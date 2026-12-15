@@ -31,6 +31,7 @@ namespace BetterGraphics.Engine
             TryPrefix(harmony, typeof(AtivaPostProcessSoComChuva), "Update", nameof(SkipIfPost));
 
             TryPrefix(harmony, typeof(MepMobileControls), "AplicaEfeitosCamera", nameof(SkipIfPost));
+            TryPrefix(harmony, typeof(MepMobileControls), "CarregaEfeitoEscolhido", nameof(SkipIfPost));
             TryPrefix(harmony, typeof(MepMobileControls), "AplicaAntialiasingViaEfeito", nameof(SkipIfPost));
             TryPrefix(harmony, typeof(MepMobileControls), "TrocaEfeitoAgoraPorra", nameof(SkipIfPost));
             TryPrefix(harmony, typeof(MepMobileControls), "AplicaBagaceirasDosEfeitosAgora", nameof(SkipIfPost));
