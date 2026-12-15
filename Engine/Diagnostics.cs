@@ -22,6 +22,7 @@ namespace BetterGraphics.Engine
             text.AppendLine($"bloqueio: {mod.Blocker ?? "nenhum"} | modo seguro do SDK: {Sdk.ModoSeguro}");
             text.AppendLine($"veículo: {Veiculo.Nome} | Fase Extra: {ExtraBus.IsActive} | cubo Extra: {ExtraBus.HasReflectionCube}");
             text.AppendLine($"configuração: {mod.Settings.Describe()}");
+            if (mod.Profiles != null) text.AppendLine(mod.Profiles.Describe());
             text.AppendLine("módulos:");
             text.AppendLine(mod.Host.Describe());
             AppendCameras(text);

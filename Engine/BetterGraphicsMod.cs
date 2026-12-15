@@ -28,6 +28,7 @@ namespace BetterGraphics.Engine
         internal ModuleHost Host { get; private set; }
         internal string Blocker { get; private set; }
         internal PostModule Post { get; private set; }
+        internal ProfileManager Profiles { get; private set; }
 
         public override void OnInitializeMelon()
         {
@@ -43,6 +44,9 @@ namespace BetterGraphics.Engine
             Host.Register(new ReflectionsModule(Settings));
             Host.Register(new InteriorModule(Settings));
             Host.Register(new RainModule(Settings));
+            // Depois dos módulos: os ajustes finos de cada um só existem depois que ele é criado.
+            Profiles = new ProfileManager(Settings);
+            Profiles.ApplyStartup();
             NativeConflictPatches.Install(HarmonyInstance);
             Atalhos.Registrar(Settings.MainCategory, "Alternar", "Ligar ou desligar o BetterGraphics", "Ctrl+Alt+F8",
                 () => Settings.Enabled.Value = !Settings.Enabled.Value, "Compara com o visual original do jogo");

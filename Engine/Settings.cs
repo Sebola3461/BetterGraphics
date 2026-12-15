@@ -30,6 +30,9 @@ namespace BetterGraphics.Engine
 
         internal MelonPreferences_Entry<bool> Enabled { get; private set; }
         internal MelonPreferences_Entry<QualityPreset> Preset { get; private set; }
+        // Perfil carregado ao abrir o jogo; UnsetProfile = nunca escolhido (instalação anterior aos perfis).
+        internal MelonPreferences_Entry<string> DefaultProfile { get; private set; }
+        internal const string UnsetProfile = "?";
 
         readonly List<TuningEntry> _tuning = new();
 
@@ -75,6 +78,7 @@ namespace BetterGraphics.Engine
             Enabled = Watch(_main.CreateEntry("Ligado", true, "Ligado", "Desligado mostra o visual original do jogo"));
             Preset = Watch(_main.CreateEntry("Preset", QualityPreset.Alto, "Qualidade",
                 "Ultra, Alto, Médio, Baixo ou Muito Baixo: quais efeitos ligam e quanto custam"));
+            DefaultProfile = _main.CreateEntry("PerfilPadrao", UnsetProfile, "Perfil padrão", "Perfil aplicado ao abrir o jogo", is_hidden: true);
 
             // Oculta no menu Mods: aparece só dentro do painel de gráficos (MenuIntegration).
             _advanced = MelonPreferences.CreateCategory(AdvancedCategory, "BetterGraphics: Avançado", is_hidden: true);
@@ -100,17 +104,75 @@ namespace BetterGraphics.Engine
         internal bool TrySet(string name, string value)
         {
             var entry = _main.GetEntry(name) ?? _advanced.GetEntry(name);
-            if (entry == null) return false;
-            object parsed = Parse(entry.GetReflectedType(), value);
-            if (parsed == null || !WithinRange(entry, parsed)) return false;
+            if (entry == null || !TryParseValue(entry, value, out var parsed)) return false;
             entry.BoxedValue = parsed;
             return true;
+        }
+
+        // O que um perfil guarda: qualidade, nível forçado de cada módulo e os ajustes finos. "Ligado" fica de fora.
+        IEnumerable<MelonPreferences_Entry> ProfileEntries()
+        {
+            yield return Preset;
+            foreach (var entry in _overrides.Values) yield return entry;
+            foreach (var tuning in _tuning) yield return tuning.Entry;
+        }
+
+        internal List<KeyValuePair<string, string>> Snapshot()
+        {
+            var values = new List<KeyValuePair<string, string>>();
+            foreach (var entry in ProfileEntries()) values.Add(new(entry.Identifier, Format(entry.BoxedValue)));
+            return values;
+        }
+
+        // Chave ausente ou valor inválido volta ao padrão do mod, não ao valor atual: o mesmo perfil dá sempre o mesmo visual.
+        internal int Apply(IReadOnlyDictionary<string, string> values)
+        {
+            int rejected = 0;
+            foreach (var entry in ProfileEntries())
+            {
+                if (values.TryGetValue(entry.Identifier, out var text) && TryParseValue(entry, text, out var parsed))
+                {
+                    entry.BoxedValue = parsed;
+                    continue;
+                }
+                if (values.ContainsKey(entry.Identifier)) rejected++;
+                entry.ResetToDefault();
+            }
+            return rejected;
+        }
+
+        internal bool MatchesDefaults()
+        {
+            foreach (var entry in ProfileEntries())
+            {
+                var defaultValue = entry.GetType().GetProperty("DefaultValue")?.GetValue(entry);
+                if (Format(entry.BoxedValue) != Format(defaultValue)) return false;
+            }
+            return true;
+        }
+
+        internal void SaveMain() => _main.SaveToFile(false);
+
+        static string Format(object value) => value switch
+        {
+            float number => number.ToString("R", CultureInfo.InvariantCulture),
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ => value?.ToString() ?? "",
+        };
+
+        bool TryParseValue(MelonPreferences_Entry entry, string text, out object parsed)
+        {
+            try { parsed = Parse(entry.GetReflectedType(), text); }
+            catch (FormatException) { parsed = null; }
+            catch (OverflowException) { parsed = null; }
+            return parsed != null && WithinRange(entry, parsed);
         }
 
         // O Lab respeita a faixa do controle: um valor fora dela ia para o cfg e o painel abria fora da escala.
         bool WithinRange(MelonPreferences_Entry entry, object value)
         {
             if (value is not float number) return true;
+            if (float.IsNaN(number) || float.IsInfinity(number)) return false;
             foreach (var tuning in _tuning)
                 if (ReferenceEquals(tuning.Entry, entry)) return number >= tuning.Min && number <= tuning.Max;
             return true;

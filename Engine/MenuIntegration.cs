@@ -36,6 +36,15 @@ namespace BetterGraphics.Engine
                 panel.Chave(QualityPresets.DisplayName(option), () => settings.Preset.Value == option,
                     v => { if (v) settings.Preset.Value = option; });
             }
+            var profiles = mod.Profiles;
+            panel.Secao("Perfil")
+                .Valor("Em uso", () => profiles.ActiveLabel)
+                .Lista(profiles.Names, name => name, profiles.Choose, profiles.IsActive, profiles.Detail,
+                    altura: 0f, compacta: true)
+                .Campo("Salvar como novo", () => "", profiles.SaveAs, "Grava a qualidade e o Avançado num perfil novo", profiles.ValidateNew)
+                .Botoes(("Salvar no perfil", profiles.SaveActive), ("Abrir com o jogo", profiles.MakeActiveDefault))
+                .BotaoPerigo("Perfil em uso", profiles.DeleteActive, "Excluir", "O Original não pode ser excluído")
+                .Texto(() => profiles.Message);
             panel.SecaoRecolhivel("Avançado", () => _advancedOpen, v => _advancedOpen = v)
                 .Se(() => _advancedOpen);
             foreach (var entry in settings.AdvancedEntries) panel.Preferencia(entry);

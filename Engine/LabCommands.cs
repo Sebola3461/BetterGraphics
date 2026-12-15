@@ -46,6 +46,7 @@ namespace BetterGraphics.Engine
                 ["ui"] = c => { ShowUi(c.Arg(0) == "1"); return Reply("ok " + c.Raw); },
                 ["fx"] = c => { _mod.Settings.Enabled.Value = c.Arg(0) == "1"; return Reply("ok " + c.Raw); },
                 ["set"] = c => Reply(_mod.Settings.TrySet(c.Arg(0), c.Arg(1)) ? "ok " + c.Raw : "erro preferência desconhecida ou valor inválido: " + c.Raw),
+                ["perfil"] = Profile,
                 ["preset"] = c => Reply(_mod.Settings.TrySet("Preset", c.Rest(0)) ? "ok " + c.Raw : "erro preset " + c.Rest(0)),
                 ["print"] = Print,
                 ["diag"] = Diag,
@@ -127,6 +128,29 @@ namespace BetterGraphics.Engine
                 _lab.Respond(saved ? "ok print " + Path.GetFileName(file) : "erro print sem arquivo");
                 return true;
             };
+        }
+
+        // perfil estado | lista | carregar NOME | salvar NOME | gravar | padrao | excluir
+        Func<bool> Profile(LabCommand command)
+        {
+            var profiles = _mod.Profiles;
+            string name = command.Rest(1);
+            switch (command.ArgOr(0, "estado"))
+            {
+                case "lista": return Reply("perfis: " + string.Join(" | ", profiles.Names()));
+                case "carregar": profiles.Load(name); break;
+                case "salvar":
+                    string error = profiles.ValidateNew(name);
+                    if (error != null) return Reply("erro perfil " + error);
+                    profiles.SaveAs(name);
+                    break;
+                case "gravar": profiles.SaveActive(); break;
+                case "padrao": profiles.MakeActiveDefault(); break;
+                case "excluir": profiles.DeleteActive(); break;
+                case "estado": break;
+                default: return Reply("erro perfil: estado, lista, carregar, salvar, gravar, padrao ou excluir");
+            }
+            return Reply($"perfil {profiles.Describe()} | {profiles.Message}");
         }
 
         Func<bool> Diag(LabCommand command)
