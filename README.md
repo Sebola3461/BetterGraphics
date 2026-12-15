@@ -16,6 +16,16 @@ O controle principal é o preset: **Ultra**, **Alto** (padrão), **Médio**, **B
 quais efeitos ligam e quanto custam. Ele fica no painel **Gráficos**, na página do BetterGraphics do menu **Mods**. A
 seção **Avançado** do mesmo painel força um efeito para um nível fixo; o jogador comum não precisa dela.
 
+## Perfis
+
+A seção **Perfil** do painel **Gráficos** guarda a qualidade e tudo do **Avançado** com um nome. Cada perfil é um
+arquivo em `UserData/BetterGraphics/Perfis/<nome>.cfg`; para passar um perfil a outro jogador, basta copiar o arquivo.
+
+- **Original** é o ajuste do mod: não pode ser apagado nem sobrescrito.
+- **Abrir com o jogo** escolhe o perfil carregado sempre que o jogo abre. Mudança não salva num perfil vale só até
+  fechar o jogo.
+- Quem já usava a 3.0 ganha, na primeira abertura, o perfil **Meu ajuste** com os valores que tinha, já como padrão.
+
 ## Teclas
 
 | Tecla | Ação |
