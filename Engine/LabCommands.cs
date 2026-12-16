@@ -64,6 +64,7 @@ namespace BetterGraphics.Engine
                 ["modulos"] = _ => Reply($"modulos: memória {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB | " + _mod.Host.Describe().Replace("\r", "").Replace("\n", " | ")),
                 ["aa"] = SetAntialiasing,
                 ["taa"] = ProbeTemporalAntialiasing,
+                ["piscar"] = ProbeLampFlicker,
                 ["qualidade"] = c => { QualitySettings.SetQualityLevel(c.Int(0), true); return Reply($"ok qualidade {QualitySettings.GetQualityLevel()}"); },
                 ["paradas"] = _ => Reply(Stops()),
                 ["luzes"] = _ => Reply(LightsReport.Describe(GameplayCamera.Current)),
@@ -256,6 +257,69 @@ namespace BetterGraphics.Engine
                 if (++frames < 10) return false;
                 _lab.Respond($"taa modo {layer.antialiasingMode} suportado {taa.IsSupported()} depth {camera.depthTextureMode} spread {taa.jitterSpread} " +
                     $"nitidez {taa.sharpness} parado {taa.stationaryBlending} movendo {taa.motionBlending} | {samples}");
+                return true;
+            };
+        }
+
+        // Lab: piscar [segundos]. Acompanha quadro a quadro os 16 postes (luzReal) mais próximos da câmera e conta as
+        // trocas de intensidade, de ligado e de sombra; lista os que mais trocaram com a sequência de valores.
+        Func<bool> ProbeLampFlicker(LabCommand command)
+        {
+            var camera = GameplayCamera.Current;
+            if (camera == null) return Reply("erro piscar sem câmera");
+            var eye = camera.transform.position;
+            var lamps = new List<(float Distance, Light Light, GameObject Fake)>();
+            foreach (var lamp in UnityEngine.Object.FindObjectsOfType<Il2Cpp.luzDaRua>())
+            {
+                var light = lamp.luzReal;
+                if (light != null) lamps.Add(((light.transform.position - eye).magnitude, light, lamp.temLuzFake1 ? lamp.luzFake1 : null));
+            }
+            lamps.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+            if (lamps.Count > 16) lamps.RemoveRange(16, lamps.Count - 16);
+            int n = lamps.Count;
+            var last = new (float Intensity, bool Enabled, LightShadows Shadows, bool Fake)[n];
+            var changes = new int[n];
+            var history = new StringBuilder[n];
+            for (int i = 0; i < n; i++) history[i] = new StringBuilder();
+            float end = Time.unscaledTime + command.FloatOr(0, 5f);
+            int frames = 0;
+            long callsAtStart = NativeConflictPatches.StreetLightCalls;
+            var trace = new Dictionary<IntPtr, (int Frame, float Before, float After)>();
+            foreach (var lamp in lamps) trace[lamp.Light.Pointer] = (-1, 0f, 0f);
+            NativeConflictPatches.StreetLightTrace = trace;
+            var postfixSeen = new StringBuilder[n];
+            var lastTraceFrame = new int[n];
+            for (int i = 0; i < n; i++) { postfixSeen[i] = new StringBuilder(); lastTraceFrame[i] = -1; }
+            return () =>
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    var light = lamps[i].Light;
+                    if (light == null) continue;
+                    var fake = lamps[i].Fake;
+                    var now = (light.intensity, light.enabled, light.shadows, fake != null && fake.activeSelf);
+                    if (frames > 0 && (Math.Abs(now.intensity - last[i].Intensity) > 0.001f || now.enabled != last[i].Enabled
+                        || now.shadows != last[i].Shadows || now.Item4 != last[i].Fake))
+                    {
+                        changes[i]++;
+                        if (history[i].Length < 400)
+                            history[i].Append(FormattableString.Invariant($" q{frames}:{now.intensity:0.00}/{(now.enabled ? "on" : "off")}/{now.shadows}/falsa {(now.Item4 ? "on" : "off")}"));
+                    }
+                    last[i] = now;
+                    var t = trace[light.Pointer];
+                    if (t.Frame != lastTraceFrame[i] && postfixSeen[i].Length < 300)
+                    {
+                        lastTraceFrame[i] = t.Frame;
+                        postfixSeen[i].Append(FormattableString.Invariant($" pf q{frames}(f{t.Frame} agora f{Time.frameCount}) {t.Before:0.00}->{t.After:0.00}"));
+                    }
+                }
+                frames++;
+                if (Time.unscaledTime < end) return false;
+                NativeConflictPatches.StreetLightTrace = null;
+                var text = new StringBuilder($"piscar {frames} quadros, {n} postes, postfix do luzDaRua {NativeConflictPatches.StreetLightCalls - callsAtStart}x |");
+                for (int i = 0; i < n; i++)
+                    text.Append(FormattableString.Invariant($" [{lamps[i].Distance:0}m {LightingModule.LabDescribe?.Invoke(lamps[i].Light.Pointer)} {lamps[i].Light.type} pai-poste {lamps[i].Light.GetComponentInParent<Il2Cpp.luzDaRua>() != null} trocas {changes[i]}{history[i]} |{postfixSeen[i]}]"));
+                _lab.Respond(text.ToString());
                 return true;
             };
         }

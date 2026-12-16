@@ -63,8 +63,13 @@ namespace BetterGraphics.Engine
         float _nextList, _nextSort;
         int _appliedTuning = -1;
 
+        // Lab: como o módulo vê uma luz (pelo ponteiro).
+        internal static Func<IntPtr, string> LabDescribe;
+
         internal LightingModule(Settings settings)
         {
+            LabDescribe = pointer => _lights.TryGetValue(pointer, out var e) ? e.Kind.ToString()
+                : _ignored.Contains(Il2CppArrays.NativeKey(pointer)) ? "ignorada" : "não vista";
             _settings = settings;
             _tuning = new LightingTuning(settings);
         }
@@ -185,9 +190,12 @@ namespace BetterGraphics.Engine
             var real2 = lamp.luzReal2;
             ApplyStreetLight(real);
             ApplyStreetLight(real2);
-            _lampLights[lamp.Pointer] = (real != null ? real.Pointer : IntPtr.Zero, real2 != null ? real2.Pointer : IntPtr.Zero);
+            bool hasReal = real != null, hasReal2 = real2 != null;
+            if (LampRefreshSchedule.CanCacheLampLights(hasReal, lamp.temLuzReal2, hasReal2))
+                _lampLights[lamp.Pointer] = (real.Pointer, hasReal2 ? real2.Pointer : IntPtr.Zero);
         }
 
+        // Ponteiro zero quer dizer que o poste não tem segunda luz.
         bool IsLiveLamp(IntPtr light) =>
             light == IntPtr.Zero || (_lights.TryGetValue(light, out var entry) && entry.Kind == Kind.Lamp && entry.Light != null);
 
@@ -200,12 +208,15 @@ namespace BetterGraphics.Engine
         void ApplyStreetLight(Light light)
         {
             if (light == null) return;
-            if (!_lights.TryGetValue(light.Pointer, out var entry))
+            if (!_lights.TryGetValue(light.Pointer, out var entry) || entry.Kind != Kind.Lamp)
             {
-                TryRegisterLight(light);
+                // A luz que o luzDaRua aponta é poste, mesmo que a varredura a tenha descartado ou classificado antes.
+                _lights.Remove(light.Pointer);
+                _ignored.Remove(Il2CppArrays.NativeKey(light.Pointer));
+                TryRegisterLight(light, Kind.Lamp);
                 if (!_lights.TryGetValue(light.Pointer, out entry)) return;
             }
-            if (entry.Kind == Kind.Lamp && entry.Light != null) ApplyLamp(entry, _shadowed.Contains(entry.Key));
+            if (entry.Light != null) ApplyLamp(entry, _shadowed.Contains(entry.Key));
         }
 
         // Cada poste custa cerca de 14 chamadas Il2Cpp: só passam os novos, os que ganharam ou perderam sombra e todos depois
@@ -281,12 +292,12 @@ namespace BetterGraphics.Engine
             GC.KeepAlive(lights);
         }
 
-        void TryRegisterLight(Light light)
+        void TryRegisterLight(Light light, Kind? knownKind = null)
         {
             if (light == null) return;
             var key = Il2CppArrays.NativeKey(light.Pointer);
             if (_lights.ContainsKey(light.Pointer) || (_ignored.Contains(key) && !_signalLights.Contains(light.Pointer))) return;
-            var kind = _signalLights.Contains(light.Pointer) ? Kind.Signal : Classify(light);
+            var kind = knownKind ?? (_signalLights.Contains(light.Pointer) ? Kind.Signal : Classify(light));
             if (kind == null) { _ignored.Add(key); return; }
             var entry = new Entry
             {

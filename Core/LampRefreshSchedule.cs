@@ -27,6 +27,10 @@ namespace BetterGraphics.Core
             return all;
         }
 
+        // As luzes de um poste podem ainda não existir quando o jogo o ativa; só vai para o cache o poste com todas achadas.
+        public static bool CanCacheLampLights(bool realFound, bool hasSecondLight, bool secondFound) =>
+            realFound && (!hasSecondLight || secondFound);
+
         public static bool NeedsApply(bool refreshAll, bool applied, bool appliedShadow, bool shadowNow) =>
             refreshAll || !applied || appliedShadow != shadowNow;
 

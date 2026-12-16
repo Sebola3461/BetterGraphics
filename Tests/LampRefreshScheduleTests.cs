@@ -64,5 +64,16 @@ namespace BetterGraphics.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => new LampRefreshSchedule(0));
             Assert.Throws<ArgumentNullException>(() => new LampRefreshSchedule(1).Sweep(1, null));
         }
+
+        [Theory]
+        [InlineData(true, false, false, true)]
+        [InlineData(true, true, true, true)]
+        [InlineData(true, true, false, false)]
+        [InlineData(false, false, false, false)]
+        [InlineData(false, true, true, false)]
+        public void CanCacheLampLights_only_when_every_light_of_the_lamp_was_found(bool realFound, bool hasSecond, bool secondFound, bool expected)
+        {
+            Assert.Equal(expected, LampRefreshSchedule.CanCacheLampLights(realFound, hasSecond, secondFound));
+        }
     }
 }

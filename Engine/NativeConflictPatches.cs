@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using Il2Cpp;
@@ -96,6 +97,18 @@ namespace BetterGraphics.Engine
         static bool SkipIfShadows() => !SuppressShadows;
         static bool SkipIfReflections() => !SuppressEnviroReflections;
         static bool SkipIfGlassRain() => !SuppressNativeGlassRain && !ExtraBus.IsActive;
-        static void AfterStreetLight(luzDaRua __instance) => OnStreetLightUpdated?.Invoke(__instance);
+        // Lab: quantas vezes o postfix dos postes rodou.
+        internal static long StreetLightCalls;
+        // Lab: por poste (ponteiro da luzReal), o último quadro em que o postfix rodou e a intensidade antes e depois dele.
+        internal static Dictionary<IntPtr, (int Frame, float Before, float After)> StreetLightTrace;
+        static void AfterStreetLight(luzDaRua __instance)
+        {
+            StreetLightCalls++;
+            var trace = StreetLightTrace;
+            var light = trace != null ? __instance.luzReal : null;
+            float before = light != null ? light.intensity : 0f;
+            OnStreetLightUpdated?.Invoke(__instance);
+            if (light != null && trace.ContainsKey(light.Pointer)) trace[light.Pointer] = (Time.frameCount, before, light.intensity);
+        }
     }
 }
