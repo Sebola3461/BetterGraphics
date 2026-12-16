@@ -27,6 +27,57 @@ namespace BetterGraphics.Engine
             return ShaderPassSurvey.Report($"passes do ônibus {Veiculo.Nome}", samples);
         }
 
+        // Lab "vidros": cada vidro do ônibus atual com o que chega do jogo (cor, textura) e o que o mod aplicou.
+        internal static string Glass()
+        {
+            var root = Veiculo.Raiz;
+            if (root == null) return "vidros: sem ônibus";
+            var text = new System.Text.StringBuilder($"vidros do ônibus {Veiculo.Nome}:");
+            var block = new MaterialPropertyBlock();
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                var material = renderer.sharedMaterial;
+                if (material == null || material.shader == null) continue;
+                string shader = material.shader.name ?? "";
+                if (shader.IndexOf("glass", StringComparison.OrdinalIgnoreCase) < 0 && shader.IndexOf("transparent", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var local = root.InverseTransformPoint(renderer.bounds.center);
+                renderer.GetPropertyBlock(block);
+                string color = material.HasProperty("_Color") ? material.GetColor("_Color").ToString("F2") : "-";
+                var texture = material.HasProperty("_MainTex") ? material.GetTexture("_MainTex") : null;
+                string tex = texture == null ? "-" : $"'{texture.name}' {texture.width}x{texture.height}";
+                text.Append(FormattableString.Invariant(
+                    $"\n  {renderer.name} | {(renderer.enabled && renderer.gameObject.activeInHierarchy ? "visível" : "oculto")} | {shader} [{material.name}] q{material.renderQueue} | cor {color} | tex {tex} | centro ({local.x:0.00}, {local.y:0.00}, {local.z:0.00}) tam {renderer.bounds.size.magnitude:0.00} | T {block.GetFloat("_BG_GlassT"):0.00}"));
+                text.Append(" | props: ").Append(Properties(material));
+            }
+            return text.ToString();
+        }
+
+        static string Properties(Material material)
+        {
+            var shader = material.shader;
+            var parts = new List<string>();
+            for (int i = 0; i < shader.GetPropertyCount(); i++)
+            {
+                string name = shader.GetPropertyName(i);
+                switch (shader.GetPropertyType(i))
+                {
+                    case UnityEngine.Rendering.ShaderPropertyType.Color:
+                    case UnityEngine.Rendering.ShaderPropertyType.Vector:
+                        parts.Add(name + "=" + material.GetVector(name).ToString("F2"));
+                        break;
+                    case UnityEngine.Rendering.ShaderPropertyType.Texture:
+                        var texture = material.GetTexture(name);
+                        parts.Add(name + "=" + (texture == null ? "-" : $"'{texture.name}'"));
+                        break;
+                    default:
+                        parts.Add(FormattableString.Invariant($"{name}={material.GetFloat(name):0.###}"));
+                        break;
+                }
+            }
+            parts.Add("keywords=" + string.Join(",", material.shaderKeywords));
+            return string.Join(" ", parts);
+        }
+
         internal static string Scene()
         {
             var samples = new List<MaterialSample>();

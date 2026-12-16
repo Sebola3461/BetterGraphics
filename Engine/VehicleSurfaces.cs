@@ -355,6 +355,7 @@ namespace BetterGraphics.Engine
             if (_glassClones.TryGetValue(game.Pointer, out var known) && known.Source == game && known.Clone != null) return known.Clone;
             var clone = new Material(_glassShader) { name = "BetterGraphics_VehicleGlass", renderQueue = game.renderQueue, hideFlags = HideFlags.DontUnloadUnusedAsset };
             if (game.HasProperty("_Color")) clone.SetColor("_Color", game.GetColor("_Color"));
+            clone.SetFloat("_BG_GlassAdditiveTex", game.shader.name == "Glass Reflective" ? 1f : 0f);
             if (game.HasProperty("_MainTex") && game.GetTexture("_MainTex") != null)
             {
                 clone.SetTexture("_MainTex", game.GetTexture("_MainTex"));

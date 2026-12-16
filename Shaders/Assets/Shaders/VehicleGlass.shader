@@ -5,9 +5,9 @@
 //  - o resto atravessa com o fumê: janelas laterais escuras (~30%), para-brisa quase claro. Cada objeto de vidro
 //    recebe a sua transmissão do mod (_BG_GlassT), decidida pela orientação dele no veículo.
 // A mistura é uma só: cor = reflexo + fundo x transmissão (Blend One SrcAlpha).
-// Textura do vidro do jogo (_MainTex, com _Color): composta por alfa como no jogo. Adesivo opaco (letreiro, listras do
-// Move BH) aparece iluminado pelo sol e pelo ambiente; fumê pintado na textura escurece o fundo no lugar do fumê do
-// mod, nunca somado a ele.
+// Textura do vidro do jogo (_MainTex, com _Color): composta por alfa. Adesivo opaco (letreiro, listras) aparece
+// iluminado pelo sol e pelo ambiente; fumê pintado na textura escurece o fundo no lugar do fumê do mod, nunca somado a
+// ele. A textura do "Glass Reflective" é exceção: lá o jogo a soma à luz, e o que é escuro nela não cobre o vidro.
 Shader "BetterGraphics/VehicleGlass"
 {
     Properties
@@ -42,6 +42,7 @@ Shader "BetterGraphics/VehicleGlass"
             float _BG_GlassReflect;          // escala do reflexo (1 = físico)
             float _BG_GlassDebug;            // lab: 1 = só a sonda, sem Fresnel nem fundo
             float _BG_GlassHorizon;          // fração do reflexo que sobra olhando para o horizonte e para baixo
+            float _BG_GlassAdditiveTex;      // 1 = textura veio do "Glass Reflective" do jogo, que soma a textura à luz
             // Céu da sonda do mod (linear, HDR): perto do ônibus a sonda da cena é a do mod de ônibus, quase sem reflexo.
             samplerCUBE _BG_SkyCube;
             float _BG_SkyCubeScale;          // cai nas zonas de interior do Enviro (túnel, garagem)
@@ -101,11 +102,12 @@ Shader "BetterGraphics/VehicleGlass"
                 if (_BG_GlassDebug > 0.5) return float4(env, 0.0);
                 float3 rgb = (env + _LightColor0.rgb * sun) * Rpane * _BG_GlassReflect;
 
-                // A textura do vidro do jogo entra como no jogo, por alfa: adesivo opaco cobre, fumê pintado escurece. Quando
-                // ela já é mais escura que o fumê do mod, vale a dela e os dois não se somam: o Move BH, que traz o fumê
-                // na textura, ficava em lum 14 contra 24 do jogo e sem interior visível (E3).
+                // Adesivo opaco cobre e fumê pintado escurece; quando a textura já é mais escura que o fumê do mod, vale a
+                // dela e os dois não se somam.
                 float4 tex = tex2D(_MainTex, i.uv) * _Color;
                 float cover = saturate(tex.a);
+                // "Glass Reflective" soma a textura à luz: o fundo escuro de um atlas de adesivos (Torino MOVE) some no jogo.
+                if (_BG_GlassAdditiveTex > 0.5) cover *= smoothstep(0.06, 0.25, max(tex.r, max(tex.g, tex.b)));
                 float3 texLit = tex.rgb * (_LightColor0.rgb * NoL + ShadeSH9(float4(N, 1.0)));
                 rgb = lerp(rgb, texLit, cover);
                 float alpha = (1.0 - Rpane) * min(1.0 - cover, T);

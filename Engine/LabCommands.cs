@@ -56,6 +56,7 @@ namespace BetterGraphics.Engine
                 ["cameras"] = _ => Reply(Cameras()),
                 ["info"] = _ => Reply(Info()),
                 ["passes"] = _ => Reply(ShaderPassProbe.Vehicle()),
+                ["vidros"] = _ => Reply(ShaderPassProbe.Glass()),
                 ["shaders"] = _ => Reply(ShaderPassProbe.Scene()),
                 ["camcru"] = SetRawCamera,
                 ["painel"] = TogglePanel,
