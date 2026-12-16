@@ -18,7 +18,9 @@ namespace BetterGraphics.Engine
         sealed class Entry
         {
             internal Light Light;
+            internal IntPtr Key;
             internal Kind Kind;
+            internal bool Applied, AppliedShadow;
             internal float Distance;
             internal Color BaseColor, WrittenColor;
             internal float BaseIntensity, WrittenIntensity = float.NaN, BaseRange, WrittenRange = float.NaN, BaseStrength;
@@ -30,6 +32,8 @@ namespace BetterGraphics.Engine
         const float BaseK = 0.0325f;
         const float ListIntervalS = 2f;
         const float ShadowSortIntervalS = 0.5f;
+        const int LampSweepPerFrame = 16;
+        const int NearLampsPerFrame = 12;
 
         static readonly IReadOnlyList<string> Owned = new[] { Core.Effects.LocalLights };
 
@@ -43,6 +47,11 @@ namespace BetterGraphics.Engine
         readonly HashSet<IntPtr> _shadowed = new();
         readonly HashSet<IntPtr> _signalLights = new();
         readonly List<Entry> _lamps = new();
+        readonly HashSet<IntPtr> _keepShadowed = new();
+        readonly LampRefreshSchedule _lampRefresh = new(LampSweepPerFrame);
+        readonly List<int> _lampSweep = new();
+        Color _lampColor;
+        float _lampColorKelvin = float.NaN;
         Shader _deferredShader;
         bool _deferredApplied, _noDeferredShader;
         ModuleTier _tier;
@@ -98,6 +107,7 @@ namespace BetterGraphics.Engine
             {
                 _appliedTuning = _settings.TuningVersion;
                 _shadows.Apply(_tier, _tuning.ShadowDistanceScale);
+                _lampRefresh.RefreshAll();
             }
             else
             {
@@ -116,11 +126,10 @@ namespace BetterGraphics.Engine
                 SortLamps(camera.transform.position);
             }
             ChooseShadowed();
-            foreach (var entry in _lamps)
-                if (entry.Light != null) ApplyLamp(entry, _shadowed.Contains(entry.Light.Pointer));
+            RefreshLamps();
             foreach (var entry in _lights.Values)
             {
-                if (entry.Light == null || entry.Kind == Kind.Lamp) continue;
+                if (entry.Kind == Kind.Lamp || entry.Light == null) continue;
                 if (entry.Kind == Kind.Signal) WriteIntensity(entry, _tuning.SignalIntensity);
                 else ApplyHeadlight(entry);
             }
@@ -159,11 +168,42 @@ namespace BetterGraphics.Engine
         void OnStreetLightUpdated(Il2Cpp.luzDaRua lamp)
         {
             if (_tier == ModuleTier.Off || lamp == null) return;
-            foreach (var light in new[] { lamp.luzReal, lamp.luzReal2 })
+            ApplyStreetLight(lamp.luzReal);
+            ApplyStreetLight(lamp.luzReal2);
+        }
+
+        // Um poste ativado pela primeira vez ainda não passou pela descoberta: é registrado aqui, sem esperar por ela.
+        void ApplyStreetLight(Light light)
+        {
+            if (light == null) return;
+            if (!_lights.TryGetValue(light.Pointer, out var entry))
             {
-                if (light == null) continue;
-                if (_lights.TryGetValue(light.Pointer, out var entry) && entry.Light != null)
-                    ApplyLamp(entry, _shadowed.Contains(light.Pointer));
+                TryRegisterLight(light);
+                if (!_lights.TryGetValue(light.Pointer, out entry)) return;
+            }
+            if (entry.Kind == Kind.Lamp && entry.Light != null) ApplyLamp(entry, _shadowed.Contains(entry.Key));
+        }
+
+        // Cada poste custa cerca de 14 chamadas Il2Cpp: só passam os novos, os que ganharam ou perderam sombra e todos depois
+        // de um ajuste. As escritas do luzDaRua já reaplicam pelos patches; a ronda e os postes mais próximos cobrem outro
+        // código do jogo que mexa na luz.
+        void RefreshLamps()
+        {
+            bool all = _lampRefresh.BeginFrame();
+            for (int i = 0; i < _lamps.Count; i++)
+            {
+                var entry = _lamps[i];
+                bool shadow = _shadowed.Contains(entry.Key);
+                bool near = i < NearLampsPerFrame;
+                if ((near || LampRefreshSchedule.NeedsApply(all, entry.Applied, entry.AppliedShadow, shadow)) && entry.Light != null)
+                    ApplyLamp(entry, shadow);
+            }
+            if (all) return;
+            _lampRefresh.Sweep(_lamps.Count, _lampSweep);
+            foreach (int index in _lampSweep)
+            {
+                var entry = _lamps[index];
+                if (entry.Light != null) ApplyLamp(entry, _shadowed.Contains(entry.Key));
             }
         }
 
@@ -173,17 +213,18 @@ namespace BetterGraphics.Engine
         {
             int budget = ShadowBudget();
             float limit = _tuning.LampShadowDistance;
-            var keep = new HashSet<IntPtr>();
+            var keep = _keepShadowed;
+            keep.Clear();
             for (int i = 0; i < _lamps.Count && i <= budget; i++)
             {
                 var e = _lamps[i];
-                if (e.Light != null && _shadowed.Contains(e.Light.Pointer) && e.Distance <= limit + 5f && e.Light.isActiveAndEnabled && keep.Count < budget)
-                    keep.Add(e.Light.Pointer);
+                if (e.Light != null && _shadowed.Contains(e.Key) && e.Distance <= limit + 5f && e.Light.isActiveAndEnabled && keep.Count < budget)
+                    keep.Add(e.Key);
             }
             for (int i = 0; i < _lamps.Count && i < budget && keep.Count < budget; i++)
             {
                 var e = _lamps[i];
-                if (e.Light != null && e.Distance <= limit && e.Light.isActiveAndEnabled) keep.Add(e.Light.Pointer);
+                if (e.Light != null && e.Distance <= limit && e.Light.isActiveAndEnabled) keep.Add(e.Key);
             }
             _shadowed.Clear();
             _shadowed.UnionWith(keep);
@@ -212,7 +253,7 @@ namespace BetterGraphics.Engine
             if (kind == null) { _ignored.Add(key); return; }
             var entry = new Entry
             {
-                Light = light, Kind = kind.Value, BaseColor = light.color, BaseIntensity = light.intensity, BaseRange = light.range,
+                Light = light, Key = light.Pointer, Kind = kind.Value, BaseColor = light.color, BaseIntensity = light.intensity, BaseRange = light.range,
                 BaseShadows = light.shadows, BaseStrength = light.shadowStrength,
                 BaseBias = light.shadowBias, BaseNormalBias = light.shadowNormalBias,
             };
@@ -282,11 +323,24 @@ namespace BetterGraphics.Engine
 
         void ApplyLamp(Entry e, bool shadow)
         {
-            WriteColor(e, KelvinToColor(_tuning.LampKelvin));
+            WriteColor(e, LampColor());
             WriteIntensity(e, _tuning.LampIntensity);
             WriteRange(e, _tuning.LampRange);
             var mode = shadow ? (_tier >= ModuleTier.Ultra ? LightShadows.Soft : LightShadows.Hard) : e.BaseShadows;
             WriteShadows(e, mode, shadow ? _tuning.LampShadowStrength : e.BaseStrength);
+            e.Applied = true;
+            e.AppliedShadow = shadow;
+        }
+
+        Color LampColor()
+        {
+            float kelvin = _tuning.LampKelvin;
+            if (kelvin != _lampColorKelvin)
+            {
+                _lampColorKelvin = kelvin;
+                _lampColor = KelvinToColor(kelvin);
+            }
+            return _lampColor;
         }
 
         // Cor de corpo negro em sRGB (aproximação de Tanner Helland), normalizada pelo canal maior. O
@@ -395,6 +449,7 @@ namespace BetterGraphics.Engine
             _ignored.Clear();
             _lamps.Clear();
             _shadowed.Clear();
+            _lampRefresh.RefreshAll();
             _nextList = 0f;
         }
 

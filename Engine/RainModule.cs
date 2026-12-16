@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using BetterGraphics.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -50,6 +51,12 @@ namespace BetterGraphics.Engine
         ModuleTier _tier;
 
         readonly List<ParticleSystemRenderer> _nativeRain = new();
+        // Partículas já examinadas, chuva ou não, para a varredura não reler nome e material de todas as do mapa. Zerado a
+        // cada NativeExaminedResetScans varreduras: pega a partícula que só recebe o material de chuva depois de criada e
+        // descarta as que sumiram. Par gerenciado + nativo pelo mesmo motivo das luzes ignoradas no LightingModule.
+        readonly HashSet<(IntPtr Managed, IntPtr Native)> _nativeExamined = new();
+        const int NativeExaminedResetScans = 6;
+        int _nativeScans;
         readonly Vector4[] _lightPos = new Vector4[LightCount], _lightCol = new Vector4[LightCount], _lightDir = new Vector4[LightCount];
         readonly List<Light> _allLights = new();
         readonly Light[] _pickedLights = new Light[LightCount];
@@ -116,6 +123,7 @@ namespace BetterGraphics.Engine
             _windshield.OnSceneChanged();
             ClearBodyCoatGlobals();
             _nativeRain.Clear();
+            _nativeExamined.Clear();
             _candidates.Clear();
             _seenShelter.Clear();
             _shelterScan.Reset();
@@ -543,13 +551,18 @@ namespace BetterGraphics.Engine
             if (Time.unscaledTime >= _nextNativeScan)
             {
                 _nextNativeScan = Time.unscaledTime + 5f;
+                if (++_nativeScans % NativeExaminedResetScans == 0) ResetNativeExamined();
                 foreach (var r in UnityEngine.Object.FindObjectsOfType<ParticleSystemRenderer>())
                 {
-                    if (r == null || r.name.StartsWith("BetterGraphics_", StringComparison.Ordinal) || _nativeRain.Contains(r)) continue;
+                    if (r == null || !_nativeExamined.Add(NativeKey(r))) continue;
+                    if (r.name.StartsWith("BetterGraphics_", StringComparison.Ordinal)) continue;
                     var m = r.sharedMaterial;
                     if (r.name.IndexOf("Rain", StringComparison.OrdinalIgnoreCase) >= 0
                         || (m != null && m.name.IndexOf("Rain", StringComparison.OrdinalIgnoreCase) >= 0))
+                    {
                         _nativeRain.Add(r);
+                        if (_nativeHidden) r.enabled = false;
+                    }
                 }
             }
             if (hide == _nativeHidden) return;
@@ -557,6 +570,16 @@ namespace BetterGraphics.Engine
             foreach (var r in _nativeRain)
                 if (r != null) r.enabled = !hide;
         }
+
+        // As partículas de chuva já conhecidas continuam examinadas: só as outras são relidas.
+        void ResetNativeExamined()
+        {
+            _nativeExamined.Clear();
+            _nativeRain.RemoveAll(r => r == null);
+            foreach (var r in _nativeRain) _nativeExamined.Add(NativeKey(r));
+        }
+
+        static (IntPtr Managed, IntPtr Native) NativeKey(UnityEngine.Object o) => (o.Pointer, Marshal.ReadIntPtr(o.Pointer, 2 * IntPtr.Size));
 
         static Mesh FullScreenTriangle()
         {

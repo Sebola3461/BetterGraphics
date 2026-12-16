@@ -14,3 +14,6 @@ Shaders/*.csproj
 Shaders/*.sln
 Shaders/Assets/**/*.meta
 Shaders/ProjectSettings/*.asset
+
+# Saídas de teste e cobertura
+TestResults/

@@ -60,8 +60,11 @@ namespace BetterGraphics.Engine
             // Chuva animada nos vidros nativos (conflita com VehicleGlass/RainDrops e Extra/Glass).
             TryPrefix(harmony, typeof(MepChuvaVidrosJogadorUltra), "Update", nameof(SkipIfGlassRain));
 
-            // Postes da rua (reaplica cor LED/alcance/sombra logo após o jogo atualizar por distância).
+            // Postes da rua: o jogo escreve na luz no Start, e no LigaDesligaLuz que o OnEnable agenda a cada 1-2 s. A grade
+            // do mapa ativa o poste ao chegar perto; o OnEnable aplica o visual do mod já no quadro em que ele aparece.
             TryPostfix(harmony, typeof(luzDaRua), "LigaDesligaLuz", nameof(AfterStreetLight));
+            TryPostfix(harmony, typeof(luzDaRua), "OnEnable", nameof(AfterStreetLight));
+            TryPostfix(harmony, typeof(luzDaRua), "Start", nameof(AfterStreetLight));
         }
 
         static void TryPrefix(HarmonyLib.Harmony harmony, Type type, string methodName, string patchMethod)

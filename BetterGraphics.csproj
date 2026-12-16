@@ -31,6 +31,8 @@
     <!-- Projeto Unity dos shaders: não é compilado com o mod. -->
     <Compile Remove="Shaders\**" />
     <Compile Remove="docs\**" />
+    <Compile Remove="Tests\**" />
+    <None Remove="Tests\**" />
     <None Remove="Shaders\**" />
     <EmbeddedResource Include="Recursos/bettergraphics.shaders" LogicalName="BetterGraphics.shaders" Condition="Exists('Recursos/bettergraphics.shaders')" />
   </ItemGroup>
