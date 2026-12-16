@@ -22,6 +22,7 @@
     <Compile Include="..\Core\FrameBudget.cs" Link="Core\FrameBudget.cs" />
     <Compile Include="..\Core\Contracts.cs" Link="Core\Contracts.cs" />
     <Compile Include="..\Core\GameState.cs" Link="Core\GameState.cs" />
+    <Compile Include="..\Core\GameEffectsMigration.cs" Link="Core\GameEffectsMigration.cs" />
   </ItemGroup>
 
 </Project>

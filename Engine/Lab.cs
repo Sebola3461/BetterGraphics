@@ -99,10 +99,14 @@ namespace BetterGraphics.Engine
         {
             try
             {
-                if (!File.Exists(_commandFile)) return;
-                // Renomear antes de ler: o que o lab.py gravar depois cai num cmd.txt novo, sem se perder no Delete.
+                // Renomear antes de ler: o que o lab.py gravar depois cai num cmd.txt novo, sem se perder no Delete. Um .lendo
+                // que sobrou é de uma leitura recusada (antivírus ou o próprio lab.py com o arquivo aberto) e vem primeiro.
                 string reading = _commandFile + ".lendo";
-                File.Move(_commandFile, reading, true);
+                if (!File.Exists(reading))
+                {
+                    if (!File.Exists(_commandFile)) return;
+                    File.Move(_commandFile, reading, true);
+                }
                 _queue.Load(File.ReadAllLines(reading));
                 File.Delete(reading);
             }

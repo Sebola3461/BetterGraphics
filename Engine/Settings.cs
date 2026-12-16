@@ -33,6 +33,10 @@ namespace BetterGraphics.Engine
         // Perfil carregado ao abrir o jogo; UnsetProfile = nunca escolhido (instalação anterior aos perfis).
         internal MelonPreferences_Entry<string> DefaultProfile { get; private set; }
         internal const string UnsetProfile = "?";
+        // As preferências de efeitos do jogo que a 3.1 gravou já foram devolvidas (GameEffectsMigration), uma vez só.
+        internal MelonPreferences_Entry<bool> GameEffectsMigrated { get; private set; }
+        // O arquivo de preferências já tinha a categoria do 3.x antes desta sessão.
+        internal bool RanBefore { get; private set; }
 
         readonly List<TuningEntry> _tuning = new();
 
@@ -74,17 +78,31 @@ namespace BetterGraphics.Engine
 
         void Build()
         {
+            RanBefore = PreferencesFileHasCategory(MainCategory);
             _main = MelonPreferences.CreateCategory(MainCategory, "BetterGraphics");
             Enabled = Watch(_main.CreateEntry("Ligado", true, "Ligado", "Desligado mostra o visual original do jogo"));
             Preset = Watch(_main.CreateEntry("Preset", QualityPreset.Alto, "Qualidade",
                 "Ultra, Alto, Médio, Baixo ou Muito Baixo: quais efeitos ligam e quanto custam"));
             DefaultProfile = _main.CreateEntry("PerfilPadrao", UnsetProfile, "Perfil padrão", "Perfil aplicado ao abrir o jogo", is_hidden: true);
+            GameEffectsMigrated = _main.CreateEntry("EfeitosDoJogoDevolvidos", false, "Efeitos do jogo devolvidos",
+                "Feito uma vez: devolve a escolha de efeitos do jogo que a versão 3.1 trocava por 'Nenhum efeito'", is_hidden: true);
 
             // Oculta no menu Mods: aparece só dentro do painel de gráficos (MenuIntegration).
             _advanced = MelonPreferences.CreateCategory(AdvancedCategory, "BetterGraphics: Avançado", is_hidden: true);
             foreach (var id in ModuleIds.All)
                 _overrides[id] = Watch(_advanced.CreateEntry(id, ModuleOverride.Preset, ModuleNames[id],
                     "Preset segue a qualidade escolhida; os outros forçam o nível deste efeito"));
+        }
+
+        static bool PreferencesFileHasCategory(string category)
+        {
+            try
+            {
+                string file = System.IO.Path.Combine(MelonLoader.Utils.MelonEnvironment.UserDataDirectory, "MelonPreferences.cfg");
+                return System.IO.File.Exists(file) && System.IO.File.ReadAllText(file).Contains("[" + category + "]");
+            }
+            catch (System.IO.IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
 
         MelonPreferences_Entry<T> Watch<T>(MelonPreferences_Entry<T> entry)

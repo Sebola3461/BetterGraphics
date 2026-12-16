@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BetterGraphics.Core;
 using UnityEngine;
 using UnityEngine.Rendering.PostProcessing;
 
@@ -66,96 +67,88 @@ namespace BetterGraphics.Engine
             _scanStep = (_scanStep + 1) % 3;
         }
 
-        // Garante que o sistema nativo de efeitos visuais do jogo (opção "Pós-processamento -> Nenhum efeito",
-        // perfil do Unity PPv2 em partida e AmplifyBloom) fique sempre sem nenhum efeito enquanto o mod estiver ligado.
+        // O mod segura os efeitos do jogo só em memória: as preferências do jogador (MepPrefs) não são tocadas, e ao desligar
+        // o jogo relê delas a escolha dele.
+        static bool _holdingGameEffects;
+        static bool _warnedEnforceFailure;
+        static Settings _settings;
+        static readonly Dictionary<IntPtr, Behaviour> _gameDisabled = new();
+
+        internal static void UseSettings(Settings settings) => _settings = settings;
+
+        // Mantém o sistema nativo de efeitos visuais do jogo (perfil PPv2 em partida, Beautify, Sleek) sem efeito enquanto o
+        // mod estiver ligado. Os prefixos de NativeConflictPatches impedem o jogo de reaplicar a escolha até o mod desligar.
         internal static void EnforceNoGameVisualEffects()
         {
             try
             {
-                bool changedPrefs = false;
-                if (Il2Cpp.MepPrefs.hasInitialized)
-                {
-                    if (Il2Cpp.MepPrefs.GetInt("usarEfeitos", 0) != 0)
-                    {
-                        Il2Cpp.MepPrefs.SetInt("usarEfeitos", 0);
-                        changedPrefs = true;
-                    }
-                    if (Il2Cpp.MepPrefs.GetInt("categoriaEfeitoAplicada", -1) != -1)
-                    {
-                        Il2Cpp.MepPrefs.SetInt("categoriaEfeitoAplicada", -1);
-                        changedPrefs = true;
-                    }
-                    if (Il2Cpp.MepPrefs.GetInt("usarAmpBloom", 0) != 0)
-                    {
-                        Il2Cpp.MepPrefs.SetInt("usarAmpBloom", 0);
-                        changedPrefs = true;
-                    }
-                    if (Il2Cpp.MepPrefs.GetBool("AATgEfeitoBloom", false))
-                    {
-                        Il2Cpp.MepPrefs.SetBool("AATgEfeitoBloom", false);
-                        changedPrefs = true;
-                    }
-                    if (Il2Cpp.MepPrefs.GetBool("AATgEfeitoAO", false))
-                    {
-                        Il2Cpp.MepPrefs.SetBool("AATgEfeitoAO", false);
-                        changedPrefs = true;
-                    }
-                    if (Il2Cpp.MepPrefs.GetBool("AATgEfeitoMotionBlur", false))
-                    {
-                        Il2Cpp.MepPrefs.SetBool("AATgEfeitoMotionBlur", false);
-                        changedPrefs = true;
-                    }
-                    if (Il2Cpp.MepPrefs.GetBool("AATgEfeitoSSR", false))
-                    {
-                        Il2Cpp.MepPrefs.SetBool("AATgEfeitoSSR", false);
-                        changedPrefs = true;
-                    }
-                    if (changedPrefs)
-                    {
-                        Il2Cpp.MepPrefs.SaveNow();
-                        SyncOptionsToggleToNone();
-                        ModLog.Info("Pós: efeitos visuais nativos do jogo ajustados para 'Nenhum efeito'");
-                    }
-                }
-
+                RestoreOldVersionPrefsOnce();
+                _holdingGameEffects = true;
                 if (Il2Cpp.MepMobileControls.usarEfeitos != Il2Cpp.MepMobileControls.tiposEfeios.Nenhum)
                     Il2Cpp.MepMobileControls.usarEfeitos = Il2Cpp.MepMobileControls.tiposEfeios.Nenhum;
-
                 var ctrl = Il2Cpp.MepMobileControls.instance;
-                if (ctrl != null)
-                {
-                    ctrl.categoriaEfeitoAplicada = (Il2Cpp.MepMobileControls.categoriasEfeitos)(-1);
-                    if (ctrl.volumeEfeitosV2 != null && ctrl.volumeEfeitosV2.enabled)
-                        ctrl.volumeEfeitosV2.enabled = false;
-                    if (ctrl.scriptBeautify != null && ctrl.scriptBeautify.enabled)
-                        ctrl.scriptBeautify.enabled = false;
-                    if (ctrl.scriptSleek != null && ctrl.scriptSleek.enabled)
-                        ctrl.scriptSleek.enabled = false;
-                    if (ctrl.toggleEfeitoNenhum != null && !ctrl.toggleEfeitoNenhum.isOn)
-                    {
-                        if (ctrl.toggleEfeitoDefault != null) ctrl.toggleEfeitoDefault.SetIsOnWithoutNotify(false);
-                        if (ctrl.toggleEfeitoLow != null) ctrl.toggleEfeitoLow.SetIsOnWithoutNotify(false);
-                        if (ctrl.toggleEfeitoMedium != null) ctrl.toggleEfeitoMedium.SetIsOnWithoutNotify(false);
-                        if (ctrl.toggleEfeitoHigh != null) ctrl.toggleEfeitoHigh.SetIsOnWithoutNotify(false);
-                        if (ctrl.toggleEfeitoMobile != null) ctrl.toggleEfeitoMobile.SetIsOnWithoutNotify(false);
-                        ctrl.toggleEfeitoNenhum.SetIsOnWithoutNotify(true);
-                    }
-                }
+                if (ctrl == null) return;
+                ctrl.categoriaEfeitoAplicada = (Il2Cpp.MepMobileControls.categoriasEfeitos)(-1);
+                DisableGame(ctrl.volumeEfeitosV2);
+                DisableGame(ctrl.scriptBeautify);
+                DisableGame(ctrl.scriptSleek);
             }
-            catch { }
+            catch (Exception e)
+            {
+                if (_warnedEnforceFailure) return;
+                _warnedEnforceFailure = true;
+                ModLog.Warn("Pós: falha ao segurar os efeitos do jogo: " + e.Message);
+            }
         }
 
-        // Se a tela de opções do jogo estiver aberta (ex.: usuário clicou em predefinição PC Alto/Ultra), sincroniza os
-        // toggles originais para "tg nenhum efeito" para refletir imediatamente na interface.
-        static void SyncOptionsToggleToNone()
+        static void DisableGame(Behaviour behaviour)
         {
-            var noneObj = GameObject.Find("tg nenhum efeito");
-            if (noneObj == null) return;
-            var noneToggle = noneObj.GetComponent<UnityEngine.UI.Toggle>();
-            if (noneToggle != null && !noneToggle.isOn) noneToggle.isOn = true;
-            var bloomObj = GameObject.Find("tg bloom glares flares");
-            var bloomToggle = bloomObj != null ? bloomObj.GetComponent<UnityEngine.UI.Toggle>() : null;
-            if (bloomToggle != null && bloomToggle.isOn) bloomToggle.isOn = false;
+            if (behaviour == null || !behaviour.enabled) return;
+            behaviour.enabled = false;
+            _gameDisabled[behaviour.Pointer] = behaviour;
+        }
+
+        // Uma vez por instalação: quem rodou a 3.1 ficou com "Nenhum efeito" gravado, e sem a escolha original não há o
+        // que devolver; volta ao pós padrão do jogo.
+        static void RestoreOldVersionPrefsOnce()
+        {
+            if (_settings == null || _settings.GameEffectsMigrated.Value || !Il2Cpp.MepPrefs.hasInitialized) return;
+            var prefs = new GameEffectPrefs(
+                Il2Cpp.MepPrefs.GetInt("usarEfeitos", 0),
+                Il2Cpp.MepPrefs.GetInt("categoriaEfeitoAplicada", GameEffectsMigration.GameEffectsDefaultCategory),
+                Il2Cpp.MepPrefs.GetInt("usarAmpBloom", 0),
+                Il2Cpp.MepPrefs.GetBool("AATgEfeitoBloom", false),
+                Il2Cpp.MepPrefs.GetBool("AATgEfeitoAO", false),
+                Il2Cpp.MepPrefs.GetBool("AATgEfeitoMotionBlur", false),
+                Il2Cpp.MepPrefs.GetBool("AATgEfeitoSSR", false));
+            if (GameEffectsMigration.ShouldRestore(prefs, _settings.RanBefore, alreadyMigrated: false))
+            {
+                Il2Cpp.MepPrefs.SetInt("usarEfeitos", GameEffectsMigration.GameEffectsPostProcessingV2);
+                Il2Cpp.MepPrefs.SetInt("categoriaEfeitoAplicada", GameEffectsMigration.GameEffectsDefaultCategory);
+                Il2Cpp.MepPrefs.SaveNow();
+                ModLog.Info("Pós: efeitos do jogo voltaram ao padrão (a versão 3.1 tinha gravado 'Nenhum efeito')");
+            }
+            _settings.GameEffectsMigrated.Value = true;
+        }
+
+        // Ao desligar o mod: religa o que EnforceNoGameVisualEffects desligou e pede ao jogo para reaplicar o efeito
+        // escolhido nas opções (perfil, filtros da câmera, bloom), o que ficou pulado enquanto o mod estava ligado.
+        internal static void RestoreGameEffects()
+        {
+            if (!_holdingGameEffects) return;
+            _holdingGameEffects = false;
+            try
+            {
+                foreach (var behaviour in _gameDisabled.Values)
+                    if (behaviour != null) behaviour.enabled = true;
+                _gameDisabled.Clear();
+                // O jogo guarda a escolha só no MepPrefs; CarregaEfeitoEscolhido lê dele a categoria e só age com PPv2.
+                Il2Cpp.MepMobileControls.usarEfeitos = (Il2Cpp.MepMobileControls.tiposEfeios)Il2Cpp.MepPrefs.GetInt("usarEfeitos", 0);
+                var ctrl = Il2Cpp.MepMobileControls.instance;
+                if (ctrl != null) ctrl.CarregaEfeitoEscolhido();
+                ModLog.Info("Pós: efeitos do jogo devolvidos");
+            }
+            catch (Exception e) { ModLog.Warn("Pós: falha ao devolver os efeitos do jogo: " + e.Message); }
         }
 
         internal void RestoreAll()

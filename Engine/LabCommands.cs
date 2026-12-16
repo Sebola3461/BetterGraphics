@@ -62,6 +62,8 @@ namespace BetterGraphics.Engine
                 ["painel"] = TogglePanel,
                 ["post"] = _ => Reply("post: " + _mod.Post.Describe() + " | " + Diagnostics.GamePostState()),
                 ["modulos"] = _ => Reply($"modulos: memória {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB | " + _mod.Host.Describe().Replace("\r", "").Replace("\n", " | ")),
+                ["aa"] = SetAntialiasing,
+                ["taa"] = ProbeTemporalAntialiasing,
                 ["qualidade"] = c => { QualitySettings.SetQualityLevel(c.Int(0), true); return Reply($"ok qualidade {QualitySettings.GetQualityLevel()}"); },
                 ["paradas"] = _ => Reply(Stops()),
                 ["luzes"] = _ => Reply(LightsReport.Describe(GameplayCamera.Current)),
@@ -202,6 +204,61 @@ namespace BetterGraphics.Engine
             $"gpu: {SystemInfo.graphicsDeviceName} {SystemInfo.graphicsMemorySize} MB {SystemInfo.graphicsDeviceType} | cpu {SystemInfo.processorType} x{SystemInfo.processorCount} | " +
             $"tela {Screen.width}x{Screen.height} {Screen.fullScreenMode} | vsync {QualitySettings.vSyncCount} alvo {Application.targetFrameRate} | qualidade {QualitySettings.GetQualityLevel()} " +
             $"sombras {QualitySettings.shadows} {QualitySettings.shadowResolution} dist {QualitySettings.shadowDistance} cascatas {QualitySettings.shadowCascades} luzes {QualitySettings.pixelLightCount} msaa {QualitySettings.antiAliasing}";
+
+        // Lab: aa <none|fxaa|smaa|taa> [msaa 0|2|4|8] [aniso 0|1]. Só para comparar prints; o pós do mod reaplica o
+        // AA do preset quando a configuração dele muda.
+        Func<bool> SetAntialiasing(LabCommand command)
+        {
+            var camera = GameplayCamera.Current;
+            var layer = camera != null ? camera.GetComponent<UnityEngine.Rendering.PostProcessing.PostProcessLayer>() : null;
+            if (layer == null) return Reply("erro aa sem PostProcessLayer");
+            switch (command.Arg(0))
+            {
+                case "none": layer.antialiasingMode = UnityEngine.Rendering.PostProcessing.PostProcessLayer.Antialiasing.None; break;
+                case "fxaa":
+                    layer.antialiasingMode = UnityEngine.Rendering.PostProcessing.PostProcessLayer.Antialiasing.FastApproximateAntialiasing;
+                    layer.fastApproximateAntialiasing.fastMode = false;
+                    break;
+                case "smaa":
+                    layer.antialiasingMode = UnityEngine.Rendering.PostProcessing.PostProcessLayer.Antialiasing.SubpixelMorphologicalAntialiasing;
+                    layer.subpixelMorphologicalAntialiasing.quality = UnityEngine.Rendering.PostProcessing.SubpixelMorphologicalAntialiasing.Quality.High;
+                    break;
+                case "taa": layer.antialiasingMode = UnityEngine.Rendering.PostProcessing.PostProcessLayer.Antialiasing.TemporalAntialiasing; break;
+                default: return Reply("erro aa modo " + command.Arg(0));
+            }
+            for (int i = 1; i < command.ArgCount; i += 2)
+            {
+                string key = command.Arg(i), value = command.ArgOr(i + 1, "");
+                if (key == "msaa" && int.TryParse(value, out int samples))
+                {
+                    QualitySettings.antiAliasing = samples;
+                    camera.allowMSAA = samples > 0;
+                }
+                else if (key == "aniso")
+                    QualitySettings.anisotropicFiltering = value == "1" ? AnisotropicFiltering.ForceEnable : AnisotropicFiltering.Enable;
+            }
+            return Reply($"ok aa {layer.antialiasingMode} msaa {QualitySettings.antiAliasing} (câmera {camera.allowMSAA}, efetivo {camera.actualRenderingPath}) aniso {QualitySettings.anisotropicFiltering} resolução {Screen.width}x{Screen.height}");
+        }
+
+        // Lab: amostra por 10 quadros o jitter do TAA (definido no OnPreCull do PostProcessLayer) e a matriz de projeção.
+        Func<bool> ProbeTemporalAntialiasing(LabCommand command)
+        {
+            var camera = GameplayCamera.Current;
+            var layer = camera != null ? camera.GetComponent<UnityEngine.Rendering.PostProcessing.PostProcessLayer>() : null;
+            if (layer == null) return Reply("erro taa sem PostProcessLayer");
+            var samples = new StringBuilder();
+            int frames = 0;
+            return () =>
+            {
+                var taa = layer.temporalAntialiasing;
+                var projection = camera.projectionMatrix;
+                samples.Append(FormattableString.Invariant($"[{taa.jitter.x:0.000},{taa.jitter.y:0.000} i{taa.sampleIndex} p{projection.m02:0.0000},{projection.m12:0.0000}] "));
+                if (++frames < 10) return false;
+                _lab.Respond($"taa modo {layer.antialiasingMode} suportado {taa.IsSupported()} depth {camera.depthTextureMode} spread {taa.jitterSpread} " +
+                    $"nitidez {taa.sharpness} parado {taa.stationaryBlending} movendo {taa.motionBlending} | {samples}");
+                return true;
+            };
+        }
 
         static string Cameras()
         {

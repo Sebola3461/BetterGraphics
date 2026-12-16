@@ -49,6 +49,7 @@ namespace BetterGraphics.Engine
         internal PostModule(Settings settings)
         {
             _settings = settings;
+            GamePostSuppressor.UseSettings(settings);
             _tuning = new PostTuning(settings);
         }
 
@@ -64,11 +65,13 @@ namespace BetterGraphics.Engine
             Retarget();
         }
 
+        // Nível Off antes do Release: é ele que diz ao Release que o mod está saindo (sem religar a supressão) e que o
+        // jogo pode reaplicar os efeitos dele.
         public void Disable()
         {
+            _tier = ModuleTier.Off;
             Release();
             NativeConflictPatches.SuppressPost = false;
-            _tier = ModuleTier.Off;
         }
 
         public void OnGameStateChanged(GameStateChange change)
@@ -155,6 +158,8 @@ namespace BetterGraphics.Engine
             }
             _layer = null;
             _camera = null;
+            // Troca de câmera com o mod ligado também passa por aqui: só devolve os efeitos do jogo ao desligar.
+            if (_tier == ModuleTier.Off) GamePostSuppressor.RestoreGameEffects();
         }
 
         static PostProcessResources FindPostProcessResources()
