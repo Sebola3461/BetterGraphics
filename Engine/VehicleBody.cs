@@ -14,6 +14,8 @@ namespace BetterGraphics.Engine
         static int _measuredGeneration = -1;
         static bool _foundBody;
         static float _nextRetry;
+        static int _retriesLeft;
+        const int MaxRetries = 20;
 
         internal static Vector3 Center()
         {
@@ -43,9 +45,12 @@ namespace BetterGraphics.Engine
 
         static void Measure(Transform bus)
         {
-            if (_measuredGeneration == Veiculo.Geracao && (_foundBody || Time.unscaledTime < _nextRetry)) return;
+            bool sameBus = _measuredGeneration == Veiculo.Geracao;
+            if (sameBus && (_foundBody || _retriesLeft <= 0 || Time.unscaledTime < _nextRetry)) return;
             // O modelo glTF da Fase Extra termina de carregar alguns quadros após o spawn; enquanto não achar
-            // carroceria, tenta de novo a cada 0,5 s usando Veiculo.Caixa como reserva.
+            // carroceria, tenta de novo a cada 0,5 s usando Veiculo.Caixa como reserva. Ônibus em que o critério nunca
+            // acha carroceria para depois de MaxRetries: cada tentativa cria um wrapper por renderer, material e shader.
+            _retriesLeft = sameBus ? _retriesLeft - 1 : MaxRetries;
             _measuredGeneration = Veiculo.Geracao;
             _nextRetry = Time.unscaledTime + 0.5f;
             _foundBody = false;

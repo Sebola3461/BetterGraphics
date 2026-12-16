@@ -58,8 +58,22 @@ namespace BetterGraphics.Engine
         const int NativeExaminedResetScans = 6;
         int _nativeScans;
         readonly Vector4[] _lightPos = new Vector4[LightCount], _lightCol = new Vector4[LightCount], _lightDir = new Vector4[LightCount];
-        readonly List<Light> _allLights = new();
-        readonly Light[] _pickedLights = new Light[LightCount];
+        // Luz pontual ou spot do mapa com os wrappers guardados: a escolha das mais próximas roda 5 vezes por segundo e
+        // cada gameObject ou transform pedido ao Il2Cpp criaria um wrapper novo.
+        sealed class RainLight
+        {
+            internal Light Light;
+            internal GameObject Go;
+            internal Transform Transform;
+        }
+
+        readonly List<RainLight> _allLights = new();
+        readonly Dictionary<IntPtr, RainLight> _rainLightsByPointer = new();
+        readonly HashSet<(IntPtr Managed, IntPtr Native)> _rainLightsIgnored = new();
+        readonly HashSet<IntPtr> _scanSeen = new();
+        readonly List<IntPtr> _scanGone = new();
+        readonly List<IntPtr> _scan = new();
+        readonly RainLight[] _pickedLights = new RainLight[LightCount];
 
         struct ShelterCandidate { public Renderer Renderer; public float X0, X1, Z0, Z1; public int SubMeshes; }
 
@@ -133,6 +147,8 @@ namespace BetterGraphics.Engine
             _wetFallback = 0f;
             _nextShelterDraw = 0f;
             _allLights.Clear();
+            _rainLightsByPointer.Clear();
+            _rainLightsIgnored.Clear();
         }
 
         public void Tick()
@@ -497,9 +513,7 @@ namespace BetterGraphics.Engine
             if (Time.unscaledTime >= _nextLightScan)
             {
                 _nextLightScan = Time.unscaledTime + 5f;
-                _allLights.Clear();
-                foreach (var l in UnityEngine.Object.FindObjectsOfType<Light>())
-                    if (l.type == LightType.Point || l.type == LightType.Spot) _allLights.Add(l);
+                ScanRainLights();
             }
             if (Time.unscaledTime >= _nextLightPick)
             {
@@ -507,21 +521,23 @@ namespace BetterGraphics.Engine
                 Array.Clear(_pickedLights, 0, LightCount);
                 var score = new float[LightCount];
                 for (int k = 0; k < LightCount; k++) score[k] = float.MaxValue;
-                foreach (var l in _allLights)
+                foreach (var rl in _allLights)
                 {
-                    if (l == null || !l.enabled || !l.gameObject.activeInHierarchy || l.intensity <= 0.01f) continue;
-                    float d = Vector3.Distance(l.transform.position, cam) - l.range;
+                    var l = rl.Light;
+                    if (l == null || !l.enabled || rl.Go == null || !rl.Go.activeInHierarchy || l.intensity <= 0.01f) continue;
+                    float d = Vector3.Distance(rl.Transform.position, cam) - l.range;
                     if (d > 30f) continue;
                     int worst = 0;
                     for (int k = 1; k < LightCount; k++) if (score[k] > score[worst]) worst = k;
-                    if (d < score[worst]) { score[worst] = d; _pickedLights[worst] = l; }
+                    if (d < score[worst]) { score[worst] = d; _pickedLights[worst] = rl; }
                 }
             }
             for (int k = 0; k < LightCount; k++)
             {
-                var l = _pickedLights[k];
-                if (l == null || !l.enabled) { _lightPos[k] = Vector4.zero; continue; }
-                var t = l.transform;
+                var rl = _pickedLights[k];
+                var l = rl?.Light;
+                if (l == null || !l.enabled || rl.Transform == null) { _lightPos[k] = Vector4.zero; continue; }
+                var t = rl.Transform;
                 var p = t.position;
                 _lightPos[k] = new Vector4(p.x, p.y, p.z, Mathf.Max(l.range, 0.1f));
                 var col = l.color * l.intensity;
@@ -531,6 +547,36 @@ namespace BetterGraphics.Engine
                 var f = t.forward;
                 _lightDir[k] = new Vector4(f.x, f.y, f.z, spot ? Mathf.Cos(half * 0.7f) : 1f);
             }
+        }
+
+        // Só as luzes que apareceram desde a última varredura viram wrapper; as que sumiram saem da lista.
+        void ScanRainLights()
+        {
+            var lights = UnityEngine.Object.FindObjectsOfType<Light>();
+            if (!Il2CppArrays.TryReadPointers(lights, _scan))
+            {
+                _scan.Clear();
+                foreach (var l in lights) _scan.Add(l.Pointer);
+            }
+            _scanSeen.Clear();
+            foreach (var pointer in _scan)
+            {
+                if (pointer == IntPtr.Zero) continue;
+                _scanSeen.Add(pointer);
+                if (_rainLightsByPointer.ContainsKey(pointer)) continue;
+                var key = Il2CppArrays.NativeKey(pointer);
+                if (_rainLightsIgnored.Contains(key)) continue;
+                var light = new Light(pointer);
+                if (light.type != LightType.Point && light.type != LightType.Spot) { _rainLightsIgnored.Add(key); continue; }
+                _rainLightsByPointer[pointer] = new RainLight { Light = light, Go = light.gameObject, Transform = light.transform };
+            }
+            GC.KeepAlive(lights);
+            _scanGone.Clear();
+            foreach (var (pointer, rl) in _rainLightsByPointer)
+                if (!_scanSeen.Contains(pointer) || rl.Light == null) _scanGone.Add(pointer);
+            foreach (var pointer in _scanGone) _rainLightsByPointer.Remove(pointer);
+            _allLights.Clear();
+            _allLights.AddRange(_rainLightsByPointer.Values);
         }
 
         static Vector2 Wind(float t, out float turbulence)
@@ -552,9 +598,16 @@ namespace BetterGraphics.Engine
             {
                 _nextNativeScan = Time.unscaledTime + 5f;
                 if (++_nativeScans % NativeExaminedResetScans == 0) ResetNativeExamined();
-                foreach (var r in UnityEngine.Object.FindObjectsOfType<ParticleSystemRenderer>())
+                var renderers = UnityEngine.Object.FindObjectsOfType<ParticleSystemRenderer>();
+                if (!Il2CppArrays.TryReadPointers(renderers, _scan))
                 {
-                    if (r == null || !_nativeExamined.Add(NativeKey(r))) continue;
+                    _scan.Clear();
+                    foreach (var each in renderers) _scan.Add(each.Pointer);
+                }
+                foreach (var pointer in _scan)
+                {
+                    if (pointer == IntPtr.Zero || !_nativeExamined.Add(Il2CppArrays.NativeKey(pointer))) continue;
+                    var r = new ParticleSystemRenderer(pointer);
                     if (r.name.StartsWith("BetterGraphics_", StringComparison.Ordinal)) continue;
                     var m = r.sharedMaterial;
                     if (r.name.IndexOf("Rain", StringComparison.OrdinalIgnoreCase) >= 0
@@ -564,6 +617,7 @@ namespace BetterGraphics.Engine
                         if (_nativeHidden) r.enabled = false;
                     }
                 }
+                GC.KeepAlive(renderers);
             }
             if (hide == _nativeHidden) return;
             _nativeHidden = hide;
@@ -579,7 +633,7 @@ namespace BetterGraphics.Engine
             foreach (var r in _nativeRain) _nativeExamined.Add(NativeKey(r));
         }
 
-        static (IntPtr Managed, IntPtr Native) NativeKey(UnityEngine.Object o) => (o.Pointer, Marshal.ReadIntPtr(o.Pointer, 2 * IntPtr.Size));
+        static (IntPtr Managed, IntPtr Native) NativeKey(UnityEngine.Object o) => Il2CppArrays.NativeKey(o.Pointer);
 
         static Mesh FullScreenTriangle()
         {

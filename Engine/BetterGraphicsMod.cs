@@ -33,7 +33,9 @@ namespace BetterGraphics.Engine
         public override void OnInitializeMelon()
         {
             Settings = Settings.Create();
-            Budget = new FrameBudget(ModLog.Instance);
+            bool lab = Lab.Requested;
+            if (lab) WrapperCounter.Install(HarmonyInstance);
+            Budget = new FrameBudget(ModLog.Instance, lab ? WrapperCounter.Read : null);
             Host = new ModuleHost(new EffectRegistry(), Budget, ModLog.Instance);
             Host.Register(new CameraModule());
             Post = new PostModule(Settings);

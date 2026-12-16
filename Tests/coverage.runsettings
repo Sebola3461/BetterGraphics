@@ -8,6 +8,7 @@
           <!-- O núcleo é compilado dentro do assembly de testes (arquivos linkados). -->
           <IncludeTestAssembly>true</IncludeTestAssembly>
           <Include>[*]BetterGraphics.Core.*</Include>
+          <Exclude>[*]BetterGraphics.Core.GameState*</Exclude>
         </Configuration>
       </DataCollector>
     </DataCollectors>

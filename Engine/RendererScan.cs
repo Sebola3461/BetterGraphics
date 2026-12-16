@@ -14,10 +14,6 @@ namespace BetterGraphics.Engine
         // A lista inteira da cena custa 5 a 12 ms (FindObjectsOfType com ~11 mil renderers, medido na E3): refeita a cada
         // 6 s (só com a fila vazia) para bairros novos e tráfego não ficarem com basicwhite brilhante por meio minuto.
         const float ListIntervalS = 6f;
-        // Elementos do Il2CppArray começam depois de classe, monitor, limites e tamanho.
-        static readonly int ArrayHeader = 4 * IntPtr.Size;
-        // UnityEngine.Object.m_CachedPtr (o objeto nativo), primeiro campo depois do cabeçalho (0x10 no dump.cs).
-        static readonly int CachedPtrOffset = 2 * IntPtr.Size;
 
         // Par gerenciado + nativo: o endereço gerenciado de um renderer destruído volta para outro objeto (visto no diag
         // da E3), e só ele como chave pularia o ônibus novo que caísse no mesmo endereço.
@@ -66,13 +62,13 @@ namespace BetterGraphics.Engine
         // sozinho custava 15-25 ms na 2.0. Só os novos viram Renderer.
         void Enqueue(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppArrayBase<Renderer> renderers, HashSet<(IntPtr Managed, IntPtr Native)> previous)
         {
-            IntPtr data = renderers.Pointer + ArrayHeader;
+            IntPtr data = renderers.Pointer + Il2CppArrays.ElementsOffset;
             int count = renderers.Length;
             for (int i = 0; i < count; i++)
             {
                 IntPtr element = Marshal.ReadIntPtr(data, i * IntPtr.Size);
                 if (element == IntPtr.Zero) continue;
-                IntPtr native = Marshal.ReadIntPtr(element, CachedPtrOffset);
+                IntPtr native = Marshal.ReadIntPtr(element, Il2CppArrays.CachedPtrOffset);
                 if (native == IntPtr.Zero || !_seen.Add((element, native))) continue;
                 if (previous == null || !previous.Contains((element, native))) _queue.Enqueue(new Renderer(element));
             }

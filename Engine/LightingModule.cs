@@ -46,6 +46,11 @@ namespace BetterGraphics.Engine
         readonly HashSet<(IntPtr Managed, IntPtr Native)> _ignored = new();
         readonly HashSet<IntPtr> _shadowed = new();
         readonly HashSet<IntPtr> _signalLights = new();
+        readonly Dictionary<IntPtr, (IntPtr Real, IntPtr Real2)> _lampLights = new();
+        readonly Dictionary<IntPtr, IntPtr[]> _signalLightsBySignal = new();
+        readonly HashSet<IntPtr> _signalsSeen = new();
+        readonly List<IntPtr> _signalsGone = new();
+        readonly List<IntPtr> _scan = new();
         readonly List<Entry> _lamps = new();
         readonly HashSet<IntPtr> _keepShadowed = new();
         readonly LampRefreshSchedule _lampRefresh = new(LampSweepPerFrame);
@@ -165,11 +170,30 @@ namespace BetterGraphics.Engine
             Shader.SetGlobalFloat("_BG_SunRadius", _tuning.SunSpecularRadius);
         }
 
+        // O jogo chama o LigaDesligaLuz de cada poste a cada 1-2 s: as luzes dele são lidas na primeira vez e depois achadas
+        // pelo ponteiro, sem criar wrappers a cada chamada.
         void OnStreetLightUpdated(Il2Cpp.luzDaRua lamp)
         {
             if (_tier == ModuleTier.Off || lamp == null) return;
-            ApplyStreetLight(lamp.luzReal);
-            ApplyStreetLight(lamp.luzReal2);
+            if (_lampLights.TryGetValue(lamp.Pointer, out var known) && IsLiveLamp(known.Real) && IsLiveLamp(known.Real2))
+            {
+                ApplyKnownLamp(known.Real);
+                ApplyKnownLamp(known.Real2);
+                return;
+            }
+            var real = lamp.luzReal;
+            var real2 = lamp.luzReal2;
+            ApplyStreetLight(real);
+            ApplyStreetLight(real2);
+            _lampLights[lamp.Pointer] = (real != null ? real.Pointer : IntPtr.Zero, real2 != null ? real2.Pointer : IntPtr.Zero);
+        }
+
+        bool IsLiveLamp(IntPtr light) =>
+            light == IntPtr.Zero || (_lights.TryGetValue(light, out var entry) && entry.Kind == Kind.Lamp && entry.Light != null);
+
+        void ApplyKnownLamp(IntPtr light)
+        {
+            if (light != IntPtr.Zero && _lights.TryGetValue(light, out var entry)) ApplyLamp(entry, _shadowed.Contains(entry.Key));
         }
 
         // Um poste ativado pela primeira vez ainda não passou pela descoberta: é registrado aqui, sem esperar por ela.
@@ -237,17 +261,30 @@ namespace BetterGraphics.Engine
         {
             Prune();
             CollectSignalLights();
-            foreach (var light in UnityEngine.Object.FindObjectsOfType<Light>())
-                TryRegisterLight(light);
-            if (Veiculo.Raiz != null)
-                foreach (var light in Veiculo.Raiz.GetComponentsInChildren<Light>(true))
-                    TryRegisterLight(light);
+            RegisterNewLights(UnityEngine.Object.FindObjectsOfType<Light>());
+            if (Veiculo.Raiz != null) RegisterNewLights(Veiculo.Raiz.GetComponentsInChildren<Light>(true));
+        }
+
+        void RegisterNewLights(Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppArrayBase<Light> lights)
+        {
+            if (!Il2CppArrays.TryReadPointers(lights, _scan))
+            {
+                foreach (var light in lights) TryRegisterLight(light);
+                return;
+            }
+            foreach (var pointer in _scan)
+            {
+                if (pointer == IntPtr.Zero || _lights.ContainsKey(pointer)) continue;
+                if (_ignored.Contains(Il2CppArrays.NativeKey(pointer)) && !_signalLights.Contains(pointer)) continue;
+                TryRegisterLight(new Light(pointer));
+            }
+            GC.KeepAlive(lights);
         }
 
         void TryRegisterLight(Light light)
         {
             if (light == null) return;
-            var key = (light.Pointer, Marshal.ReadIntPtr(light.Pointer, 2 * IntPtr.Size));
+            var key = Il2CppArrays.NativeKey(light.Pointer);
             if (_lights.ContainsKey(light.Pointer) || (_ignored.Contains(key) && !_signalLights.Contains(light.Pointer))) return;
             var kind = _signalLights.Contains(light.Pointer) ? Kind.Signal : Classify(light);
             if (kind == null) { _ignored.Add(key); return; }
@@ -289,13 +326,38 @@ namespace BetterGraphics.Engine
 
         // O TrafficLightsEU cria as luzes dele soltas na raiz da cena ("New Game Object", sem pai): só os campos dele
         // dizem quais são.
+        // As luzes de cada semáforo são lidas uma vez, quando ele aparece; as varreduras seguintes só comparam ponteiros.
         void CollectSignalLights()
         {
+            var signals = UnityEngine.Object.FindObjectsOfType<Il2Cpp.TrafficLightsEU>();
+            if (!Il2CppArrays.TryReadPointers(signals, _scan))
+            {
+                _scan.Clear();
+                foreach (var signal in signals) _scan.Add(signal.Pointer);
+            }
+            _signalsSeen.Clear();
+            foreach (var pointer in _scan)
+            {
+                if (pointer == IntPtr.Zero) continue;
+                _signalsSeen.Add(pointer);
+                if (!_signalLightsBySignal.ContainsKey(pointer)) _signalLightsBySignal[pointer] = SignalLightPointers(new Il2Cpp.TrafficLightsEU(pointer));
+            }
+            GC.KeepAlive(signals);
+            _signalsGone.Clear();
+            foreach (var pointer in _signalLightsBySignal.Keys) if (!_signalsSeen.Contains(pointer)) _signalsGone.Add(pointer);
+            foreach (var pointer in _signalsGone) _signalLightsBySignal.Remove(pointer);
             _signalLights.Clear();
-            foreach (var signal in UnityEngine.Object.FindObjectsOfType<Il2Cpp.TrafficLightsEU>())
-                foreach (var light in new[] { signal.lightsource_red1, signal.lightsource_yellow1, signal.lightsource_green1,
-                    signal.lightsource_red2, signal.lightsource_yellow2, signal.lightsource_green2 })
-                    if (light != null) _signalLights.Add(light.Pointer);
+            foreach (var lights in _signalLightsBySignal.Values)
+                foreach (var light in lights) if (light != IntPtr.Zero) _signalLights.Add(light);
+        }
+
+        static IntPtr[] SignalLightPointers(Il2Cpp.TrafficLightsEU signal)
+        {
+            var lights = new[] { signal.lightsource_red1, signal.lightsource_yellow1, signal.lightsource_green1,
+                signal.lightsource_red2, signal.lightsource_yellow2, signal.lightsource_green2 };
+            var pointers = new IntPtr[lights.Length];
+            for (int i = 0; i < lights.Length; i++) pointers[i] = lights[i] != null ? lights[i].Pointer : IntPtr.Zero;
+            return pointers;
         }
 
         // Luz colorida avulsa do mapa: cor pura, solta na raiz da cena, só Transform e Light (o mapa do CCS cria assim as
@@ -447,6 +509,8 @@ namespace BetterGraphics.Engine
             }
             _lights.Clear();
             _ignored.Clear();
+            _signalLightsBySignal.Clear();
+            _lampLights.Clear();
             _lamps.Clear();
             _shadowed.Clear();
             _lampRefresh.RefreshAll();
