@@ -12,9 +12,9 @@ namespace BetterGraphics.Engine
 
         internal MaterialsTuning(Settings s)
         {
-            _mapGloss = s.Tune("MapGloss", 0.06f, "Lisura do mapa", "Concreto, reboco e parede do mapa (mais baixo = mais fosco)", 0f, 1f, 0.01f);
+            _mapGloss = s.Tune("MapGloss", 0.01f, "Lisura do mapa", "Concreto, reboco e parede do mapa (mais baixo = mais fosco)", 0f, 1f, 0.01f);
             _metalGloss = s.Tune("MapMetalGloss", 0.55f, "Lisura do metal do mapa", "Peças cujo nome diz metal (inox, aço, alumínio)", 0f, 1f, 0.01f);
-            _asphaltGloss = s.Tune("AsphaltDryGloss", 0.10f, "Brilho do asfalto seco", "Asfalto e calçada secos (fosco no seco; na chuva o molhado sobe sozinho)", 0f, 1f, 0.01f);
+            _asphaltGloss = s.Tune("AsphaltDryGloss", 0.26f, "Brilho do asfalto seco", "Asfalto e calçada secos (fosco no seco; na chuva o molhado sobe sozinho)", 0f, 1f, 0.01f);
             _coatSmoothness = s.Tune("CoatSmoothness", 0.90f, "Lisura do verniz", "1 = espelho; verniz novo ~0,92, gasto ~0,8", 0f, 1f, 0.01f);
             _coatStrength = s.Tune("CoatStrength", 0.50f, "Força do verniz", "0 = tinta sem verniz", 0f, 1f, 0.01f);
             _paintBase = s.Tune("PaintBaseSmoothness", 0.30f, "Lisura da tinta", "Tinta embaixo do verniz", 0f, 1f, 0.01f);

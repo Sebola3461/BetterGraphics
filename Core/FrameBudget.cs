@@ -10,8 +10,10 @@ namespace BetterGraphics.Core
     // então o custo do mod é visto por aqui (log de trecho lento e estatística do comando "quadros" do Lab).
     public sealed class FrameBudget
     {
-        const double SlowMs = 3.0;
-        const double SlowReportIntervalS = 5.0;
+        // Os módulos gastam de 3 a 10 ms a cada poucos segundos, sempre os mesmos; logar isso dava duas linhas por segundo.
+        // Fica no log só o trecho que come quase um quadro de 60 FPS, e no máximo uma vez a cada 30 s.
+        const double SlowMs = 12.0;
+        const double SlowReportIntervalS = 30.0;
         const double ErrorReportIntervalS = 10.0;
 
         readonly ILog _log;

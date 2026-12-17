@@ -14,11 +14,11 @@ namespace BetterGraphics.Engine
         internal LightingTuning(Settings s)
         {
             _lampKelvin = s.Tune("LampKelvin", 5600f, "Cor dos postes (K)", "Temperatura do LED dos postes (o jogo usa sódio amarelado; foto: LED branco neutro a frio)", 2500f, 8000f, 100f);
-            _lampIntensity = s.Tune("LampIntensity", 1.1f, "Força dos postes", "Multiplica a intensidade que o jogo dá a cada poste", 0.2f, 6f, 0.05f);
-            _lampRange = s.Tune("LampRange", 2.4f, "Alcance dos postes", "Multiplica o alcance da luz de cada poste", 0.5f, 3f, 0.05f);
+            _lampIntensity = s.Tune("LampIntensity", 2.3f, "Força dos postes", "Multiplica a intensidade que o jogo dá a cada poste", 0.2f, 6f, 0.05f);
+            _lampRange = s.Tune("LampRange", 2.35f, "Alcance dos postes", "Multiplica o alcance da luz de cada poste", 0.5f, 3f, 0.05f);
             _lampShadowStrength = s.Tune("LampShadowStrength", 0.85f, "Sombra dos postes", "Força da sombra dos postes mais próximos", 0f, 1f, 0.01f);
             _lampShadowDistance = s.Tune("LampShadowDistance", 65f, "Distância das sombras de poste (m)", "Só postes até esta distância da câmera projetam sombra", 10f, 200f, 5f);
-            _headlightIntensity = s.Tune("HeadlightIntensity", 1.15f, "Força dos faróis", "Multiplica a intensidade dos faróis do ônibus e do tráfego", 0.2f, 6f, 0.05f);
+            _headlightIntensity = s.Tune("HeadlightIntensity", 2.4f, "Força dos faróis", "Multiplica a intensidade dos faróis do ônibus e do tráfego", 0.2f, 6f, 0.05f);
             _signalIntensity = s.Tune("SignalIntensity", 0.35f, "Luz dos semáforos", "Multiplica a luz colorida que os semáforos jogam no chão", 0f, 1f, 0.05f);
             _headlightRange = s.Tune("HeadlightRange", 1.1f, "Alcance dos faróis", "Multiplica o alcance dos faróis", 0.5f, 3f, 0.05f);
             _shadowDistanceScale = s.Tune("ShadowDistanceScale", 1f, "Escala da distância de sombra", "Multiplica o alcance das sombras do sol/lua no preset", 0.5f, 1.5f, 0.05f);

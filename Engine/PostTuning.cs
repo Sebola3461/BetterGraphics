@@ -17,17 +17,17 @@ namespace BetterGraphics.Engine
         internal PostTuning(Settings s)
         {
             _dayEv = s.Tune("ExposureDayEv", -1.95f, "Exposição de dia (EV)", "Compensação somada à adaptação automática", -3f, 3f, 0.05f);
-            _nightEv = s.Tune("ExposureNightEv", -0.1f, "Exposição à noite (EV)", "Noite fechada", -5f, 3f, 0.05f);
+            _nightEv = s.Tune("ExposureNightEv", -1.75f, "Exposição à noite (EV)", "Noite fechada", -5f, 3f, 0.05f);
             _goldenEv = s.Tune("ExposureGoldenEv", -0.7f, "Exposição na hora dourada (EV)", "A mais com o sol baixo, fora da cabine: segura a cor do céu", -3f, 1f, 0.05f);
             _goldenMeteringTop = s.Tune("GoldenMeteringTop", 75f, "Medição na hora dourada (%)", "Com o sol baixo a exposição ignora os tons acima deste percentil (o céu)", 50f, 95f, 1f);
             _overcastEv = s.Tune("ExposureOvercastEv", -0.7f, "Exposição com chuva (EV)", "A mais quando chove de dia: dia sombrio", -3f, 1f, 0.05f);
-            _cabinEv = s.Tune("ExposureCabinEv", 0.04f, "Exposição na cabine de dia (EV)", "A mais com a câmera dentro do ônibus, de dia", -1f, 2f, 0.05f);
+            _cabinEv = s.Tune("ExposureCabinEv", -0.75f, "Exposição na cabine de dia (EV)", "A mais com a câmera dentro do ônibus, de dia", -1f, 2f, 0.05f);
             _cabinNightEv = s.Tune("ExposureCabinNightEv", -0.9f, "Exposição na cabine à noite (EV)", "A mais com a câmera dentro do ônibus, à noite", -3f, 2f, 0.05f);
             _minEv = s.Tune("ExposureMinEv", -2.9f, "Adaptação mínima (EV100)", "Abaixo disso a cena fica escura de verdade", -6f, 2f, 0.1f);
             _maxEv = s.Tune("ExposureMaxEv", 5f, "Adaptação máxima (EV100)", "Sol do meio-dia fica perto de +3,5", 0f, 10f, 0.1f);
             _cabinMetering = s.Tune("CabinMeteringPercent", 48f, "Medição na cabine (%)", "Parte mais escura da tela ignorada lá dentro", 20f, 90f, 1f);
             _saturation = s.Tune("Saturation", 4f, "Saturação", "-100 a 100", -100f, 100f, 1f);
-            _saturationNight = s.Tune("SaturationNight", -38f, "Saturação à noite", "O olho perde cor no escuro", -100f, 100f, 1f);
+            _saturationNight = s.Tune("SaturationNight", -2f, "Saturação à noite", "O olho perde cor no escuro", -100f, 100f, 1f);
             _saturationOvercast = s.Tune("SaturationOvercast", -40f, "Saturação com céu fechado", "Somada à saturação de dia quando chove: chuva tira cor", -100f, 100f, 1f);
             _contrast = s.Tune("Contrast", 18f, "Contraste", "-100 a 100, ao redor do cinza médio", -100f, 100f, 1f);
             _contrastCabin = s.Tune("ContrastCabin", 16f, "Contraste na cabine", "Profundidade nos plásticos escuros e painel dentro da cabine", -100f, 100f, 1f);
@@ -44,7 +44,7 @@ namespace BetterGraphics.Engine
             _shadowCool = s.Tune("ShadowCool", 42f, "Sombra fria", "Azul nos tons escuros, como a sombra do FH6 (desligado dentro da cabine)", 0f, 100f, 1f);
             _bloom = s.Tune("Bloom", 0.22f, "Bloom", "Intensidade (0 desliga)", 0f, 1f, 0.01f);
             _bloomThreshold = s.Tune("BloomThreshold", 1.6f, "Limiar do bloom", "Brilho a partir do qual há bloom", 0.5f, 5f, 0.05f);
-            _aoIntensity = s.Tune("AmbientOcclusion", 0.42f, "Oclusão de ambiente (AO)", "Sombra de contato sob ônibus, meios-fios, painel e bancos (0 desliga)", 0f, 1.5f, 0.05f);
+            _aoIntensity = s.Tune("AmbientOcclusion", 1.25f, "Oclusão de ambiente (AO)", "Sombra de contato sob ônibus, meios-fios, painel e bancos (0 desliga)", 0f, 1.5f, 0.05f);
             _ssrEnabled = s.Tune("ScreenSpaceReflections", 1f, "Reflexos em tela (SSR)", "1 = reflexos em tempo real no asfalto molhado e superfícies lisas (Alto/Ultra); 0 = desliga", 0f, 1f, 1f);
         }
 

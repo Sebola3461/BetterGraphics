@@ -61,8 +61,8 @@ namespace BetterGraphics.Engine
                 _strength = s.Tune("InteriorLightStrength", 0.9f, "Luz das janelas no salão", "Intensidade do contraste entre perto das janelas e fundo do salão", 0f, 1.5f, 0.05f);
                 _bounce = s.Tune("InteriorBounce", 0.22f, "Rebate interno no salão", "Quanto teto, piso e bancos devolvem de luz indireta", 0f, 0.6f, 0.02f);
                 _glassTone = s.Tune("InteriorGlassTone", 0.85f, "Transmissão das janelas (salão)", "Quanto da luz externa atravessa os vidros para o salão", 0.2f, 1f, 0.05f);
-                _crevice = s.Tune("InteriorCrevice", 0.45f, "Vincos da cabine", "Oclusão métrica nos cantos do painel, difusores, volante e colunas (0 desliga)", 0f, 1.5f, 0.05f);
-                _nightFill = s.Tune("CabinNightFill", 0.07f, "Luz da cabine à noite", "Preenchimento do painel, bancos e salão à noite, além da luz que entra pelas janelas (0 desliga)", 0f, 1f, 0.01f);
+                _crevice = s.Tune("InteriorCrevice", 0.7f, "Vincos da cabine", "Oclusão métrica nos cantos do painel, difusores, volante e colunas (0 desliga)", 0f, 1.5f, 0.05f);
+                _nightFill = s.Tune("CabinNightFill", 0.21f, "Luz da cabine à noite", "Preenchimento do painel, bancos e salão à noite, além da luz que entra pelas janelas (0 desliga)", 0f, 1f, 0.01f);
             }
 
             internal float Strength => Math.Clamp(_strength.Value, 0f, 1.5f);
