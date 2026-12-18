@@ -75,7 +75,7 @@ namespace BetterGraphics.Tests
         {
             var log = new RecordingLog();
             var budget = new FrameBudget(log);
-            budget.Run("rapida", () => Thread.Sleep(2));
+            budget.Run("rapida", () => { });
             budget.Run("lenta", () => Thread.Sleep(20));
             budget.Run("lenta", () => Thread.Sleep(20));
             Assert.Single(log.Infos);
