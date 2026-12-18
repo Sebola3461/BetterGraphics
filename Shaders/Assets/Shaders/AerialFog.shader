@@ -125,5 +125,71 @@ Shader "Hidden/BetterGraphics/AerialFog"
             }
             ENDCG
         }
+
+        Pass // 2: nuvens do Enviro (depois dos efeitos opacos, quando elas já estão na tela)
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma target 3.5
+            sampler2D _BG_CloudSource;
+            float4 _BG_CloudParams;   // x luz na base (fração do brilho do céu), y névoa, z altura da base (km), w força do dia
+
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            v2f vert(appdata_base v)
+            {
+                v2f o;
+                o.pos = float4(v.vertex.xy, 0.0, 1.0);
+                o.uv = v.vertex.xy * 0.5 + 0.5;
+                #if UNITY_UV_STARTS_AT_TOP
+                    o.uv.y = 1.0 - o.uv.y;
+                #endif
+                return o;
+            }
+
+            float4 frag(v2f i) : SV_Target
+            {
+                float4 c = tex2D(_BG_CloudSource, i.uv);
+                float raw = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, i.uv);
+                #if UNITY_REVERSED_Z
+                    if (raw > 1e-6) return c;
+                #else
+                    if (raw < 1.0 - 1e-6) return c;
+                #endif
+                float2 ndc = i.uv * 2.0 - 1.0;
+                #if UNITY_UV_STARTS_AT_TOP
+                    ndc.y = -ndc.y;
+                #endif
+                float4 w = mul(_BG_FogInvViewProj, float4(ndc, raw, 1.0));
+                float3 dir = normalize(w.xyz / w.w - _WorldSpaceCameraPos);
+                float3 sun = normalize(_BG_AtmSunDir);
+                if (dir.y < 0.0 || dot(dir, sun) > 0.99995) return c;
+
+                float r = BG_R_GROUND + max(0.001, _BG_AtmCameraHeight);
+                float2 h = dir.xz, hs = sun.xz;
+                float lh = length(h), ls = length(hs);
+                float lightViewCos = (lh > 1e-4 && ls > 1e-4) ? dot(h / lh, hs / ls) : 1.0;
+                float3 sky = tex2Dlod(_BG_SkyViewLut, float4(BGSkyViewUv(r, dir.y, lightViewCos), 0.0, 0.0)).rgb * _BG_AtmSunScale;
+                const float3 luma = float3(0.2126, 0.7152, 0.0722);
+                float skyLum = dot(sky, luma);
+
+                // A base da nuvem de verdade recebe a luz do céu inteiro e o rebote do chão: ela tem um piso de brilho em
+                // relação ao céu ao lado. Só sobe o que está abaixo do piso, com a cor da luz ambiente.
+                float3 ambient = _BG_FogAmbient / max(dot(_BG_FogAmbient, luma), 1e-5);
+                float3 tint = lerp(float3(1.0, 1.0, 1.0), ambient, 0.35);
+                float floorLum = skyLum * _BG_CloudParams.x * _BG_CloudParams.w;
+                float lum = dot(c.rgb, luma);
+                float lift = saturate((floorLum - lum) / max(floorLum, 1e-5));
+                c.rgb = lerp(c.rgb, tint * floorLum, lift);
+
+                // Perspectiva aérea: a nuvem perto do horizonte está a dezenas de km e se mistura ao céu. Sem nuvem o
+                // pixel já é o próprio céu, e misturar com ele quase não muda nada.
+                float distKm = _BG_CloudParams.z / max(dir.y, 0.03);
+                float haze = _BG_CloudParams.y * _BG_CloudParams.w * (1.0 - exp(-distKm / 12.0));
+                c.rgb = lerp(c.rgb, sky, saturate(haze));
+                return c;
+            }
+            ENDCG
+        }
     }
 }

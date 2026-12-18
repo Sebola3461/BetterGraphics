@@ -166,7 +166,7 @@ namespace BetterGraphics.Engine
             if (sky.volumeLightSettings != null) sky.volumeLightSettings.dirVolumeLighting = false;
             var esr = camera != null ? camera.GetComponent<Il2Cpp.EnviroSkyRendering>() : null;
             if (esr != null) { esr.volumeLighting = false; esr.dirVolumeLighting = false; }
-            _fog.Frame(aerialFog, camera);
+            _fog.Frame(aerialFog, camera, _tuning.CloudBaseLight, _tuning.CloudHaze, sky.interiorMode ? 0f : 1f - night);
         }
 
         // Média da sonda ambiente em todas as direções (só o termo constante sobrevive à média) e a fração da extinção
@@ -302,6 +302,7 @@ namespace BetterGraphics.Engine
             // Com o sol baixo o ar tira quase toda a força dele: na hora dourada a luz nunca fica abaixo da que o Enviro
             // dá, e o que está no sol não fica mais apagado que no jogo. A cor continua a da atmosfera.
             _sunIntensity = Mathf.Lerp(_sunIntensity, Mathf.Max(_sunIntensity, enviroIntensity * (1f - 0.9f * cover)), golden);
+            _sunIntensity *= Core.DayCurve.MorningSun(Tempo.HoraDecimal, _tuning.MorningSun);
             light.color = new Color(_sunColor.x, _sunColor.y, _sunColor.z, 1f);
             light.intensity = _sunIntensity;
         }

@@ -5,6 +5,8 @@ namespace BetterGraphics.Core
     public struct ExposureOffsets
     {
         public float DayEv, NightEv, GoldenEv, OvercastEv, CabinEv, CabinNightEv;
+        // Um valor por hora de DayCurve.Hours; null desliga a curva.
+        public float[] DayCurveEv;
     }
 
     // Compensação de exposição por contexto, somada à adaptação automática do PPv2. A adaptação leva qualquer cena ao
@@ -15,11 +17,12 @@ namespace BetterGraphics.Core
         const float SceneTimeConstantS = 2f;
         const float CabinTimeConstantS = 0.4f;
 
-        float _night = -1f, _golden, _overcast, _cabin;
+        float _night = -1f, _golden, _cabin;
+        readonly WeatherFade _overcast = WeatherFade.ForRain();
 
         public float Night => Math.Max(_night, 0f);
         public float Golden => _golden;
-        public float Overcast => _overcast;
+        public float Overcast => _overcast.Value;
         public float Cabin => _cabin;
 
         // sunElevation em graus (NaN sem céu, nos menus: vale a hora do relógio).
@@ -27,10 +30,10 @@ namespace BetterGraphics.Core
         {
             float night = float.IsNaN(sunElevation) ? NightTarget(hour) : NightFromSun(sunElevation);
             float golden = float.IsNaN(sunElevation) ? 0f : GoldenFromSun(sunElevation);
-            if (_night < 0f) { _night = night; _golden = golden; _overcast = OvercastTarget(raining, weather); _cabin = inside ? 1f : 0f; }
+            if (_night < 0f) { _night = night; _golden = golden; _cabin = inside ? 1f : 0f; }
             _night = Approach(_night, night, dt, SceneTimeConstantS);
             _golden = Approach(_golden, golden, dt, SceneTimeConstantS);
-            _overcast = Approach(_overcast, OvercastTarget(raining, weather), dt, SceneTimeConstantS);
+            float overcast = _overcast.Update(OvercastTarget(raining, weather), dt);
             _cabin = Approach(_cabin, inside ? 1f : 0f, dt, CabinTimeConstantS);
 
             float ev = offsets.DayEv + (offsets.NightEv - offsets.DayEv) * _night;
@@ -38,9 +41,10 @@ namespace BetterGraphics.Core
             // um pouco dentro da cabine para preservar a legibilidade do painel).
             ev += offsets.GoldenEv * _golden * (1f - 0.30f * _cabin);
             // A chuva escurece a rua; dentro da cabine quem manda é o interior, e somar as duas apagava o salão.
-            ev += offsets.OvercastEv * _overcast * (1f - _night) * (1f - _cabin);
+            ev += offsets.OvercastEv * overcast * (1f - _night) * (1f - _cabin);
             // De dia a cabine segura a exposição pelo para-brisa; à noite o interior é que precisa abrir.
             float cabinEv = offsets.CabinEv + (offsets.CabinNightEv - offsets.CabinEv) * _night;
+            ev += DayCurve.Exposure(hour, offsets.DayCurveEv);
             return ev + cabinEv * _cabin;
         }
 

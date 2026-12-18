@@ -5,14 +5,19 @@ namespace BetterGraphics.Engine
 {
     // Névoa por perspectiva aérea (shader AerialFog da 2.0, passe 1) na câmera do jogo, antes dos efeitos de imagem
     // opacos: as nuvens e a luz volumétrica do Enviro ficam por cima. A tabela (passe 0) sai da PhysicalSky.
+    // As nuvens do Enviro entram nos efeitos opacos; o passe 2 roda depois deles e trata só os pixels de céu.
     internal sealed class AerialFog
     {
         const CameraEvent Event = CameraEvent.BeforeImageEffectsOpaque;
+        const CameraEvent CloudEvent = CameraEvent.AfterImageEffectsOpaque;
+        const float CloudBaseKm = 1.5f;
+        static readonly int CloudSourceId = Shader.PropertyToID("_BG_CloudSource");
+        static readonly int CloudParamsId = Shader.PropertyToID("_BG_CloudParams");
 
         Material _material;
         Mesh _screen;
-        CommandBuffer _buffer;
-        Camera _camera;
+        CommandBuffer _buffer, _cloudBuffer;
+        Camera _camera, _cloudCamera;
         Camera.CameraCallback _preRender;
 
         internal Material Material => _material;
@@ -27,11 +32,15 @@ namespace BetterGraphics.Engine
         }
 
         // Só em deferred: o passe lê a profundidade do G-buffer.
-        internal void Frame(bool on, Camera camera)
+        // day: 1 de dia, 0 de noite; à noite as nuvens ficam como o Enviro as deixa.
+        internal void Frame(bool on, Camera camera, float cloudLight, float cloudHaze, float day)
         {
             if (!on || _material == null || camera == null || camera.actualRenderingPath != RenderingPath.DeferredShading) { Remove(); return; }
             Attach(camera);
             UpdateMatrix(camera);
+            if (day * Mathf.Max(cloudLight, cloudHaze) <= 0.001f) { RemoveClouds(); return; }
+            _material.SetVector(CloudParamsId, new Vector4(cloudLight, cloudHaze, CloudBaseKm, day));
+            AttachClouds(camera);
         }
 
         void UpdateMatrix(Camera camera)
@@ -60,6 +69,20 @@ namespace BetterGraphics.Engine
             try { Camera.onPreRender += _preRender; } catch { }
         }
 
+        void AttachClouds(Camera camera)
+        {
+            if (camera == _cloudCamera && _cloudBuffer != null) return;
+            RemoveClouds();
+            _cloudBuffer = new CommandBuffer { name = "BetterGraphics Clouds" };
+            _cloudBuffer.GetTemporaryRT(CloudSourceId, -1, -1, 0, FilterMode.Point, RenderTextureFormat.DefaultHDR);
+            _cloudBuffer.Blit(BuiltinRenderTextureType.CameraTarget, CloudSourceId);
+            _cloudBuffer.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+            _cloudBuffer.DrawMesh(_screen, Matrix4x4.identity, _material, 0, 2);
+            _cloudBuffer.ReleaseTemporaryRT(CloudSourceId);
+            camera.AddCommandBuffer(CloudEvent, _cloudBuffer);
+            _cloudCamera = camera;
+        }
+
         static Mesh FullScreenTriangle()
         {
             var mesh = new Mesh { hideFlags = HideFlags.DontUnloadUnusedAsset };
@@ -69,8 +92,17 @@ namespace BetterGraphics.Engine
             return mesh;
         }
 
+        void RemoveClouds()
+        {
+            if (_cloudBuffer != null && _cloudCamera != null) _cloudCamera.RemoveCommandBuffer(CloudEvent, _cloudBuffer);
+            _cloudBuffer?.Release();
+            _cloudBuffer = null;
+            _cloudCamera = null;
+        }
+
         internal void Remove()
         {
+            RemoveClouds();
             if (_preRender != null) try { Camera.onPreRender -= _preRender; } catch { }
             // A câmera pode ter sido destruída na troca de cena; aí o buffer já foi junto.
             if (_buffer != null && _camera != null) _camera.RemoveCommandBuffer(Event, _buffer);

@@ -31,7 +31,7 @@ Shader "Hidden/BetterGraphics/RainFall"
             float4 _BG_RF_Far;         // tamanho da caixa de longe e total de gotas
             float4 _BG_RF_Wind;        // vento (m/s) em x, z; força da turbulência (m); tempo (s, dá a volta em 1000)
             float4 _BG_RF_Fall;        // velocidade final, esticamento, fração de gotas visíveis, densidade da névoa
-            float4 _BG_RF_CamVel;      // velocidade da câmera (m/s)
+            float4 _BG_RF_CamVel;      // velocidade da câmera (m/s); w multiplica a opacidade
             sampler2D _BG_RF_Shelter;  // altura do topo das superfícies
             float4 _BG_RF_ShelterArea; // x, z do centro, 1/lado, 1 se existe
             float4x4 _BG_RF_Bus;       // mundo -> caixa do ônibus do jogador (0 a 1)
@@ -87,7 +87,7 @@ Shader "Hidden/BetterGraphics/RainFall"
                 // esmaecimento só na borda, a caixa aparecia como um quadrado de chuva em volta do jogador.
                 float dist = length(w - _WorldSpaceCameraPos);
                 float radius = min(box.x, box.y) * 0.5;
-                float fade = 1.0 - smoothstep(radius * 0.45, radius * 0.95, dist);
+                float fade = 1.0 - smoothstep(radius * 0.6, radius * 0.95, dist);
                 // A camada de longe entra onde a de perto sai: a densidade muda aos poucos, sem degrau.
                 if (far) fade *= smoothstep(_BG_RF_Near.x * 0.25, _BG_RF_Near.x * 0.5, dist);
                 fade *= exp(-dist * _BG_RF_Fall.w * 1.5);
@@ -106,8 +106,8 @@ Shader "Hidden/BetterGraphics/RainFall"
                 float speed = length(vr);
                 float3 axis = vr / max(speed, 1e-3);
                 float pixel = dist * 2.0 / (unity_CameraProjection._m11 * _ScreenParams.y);   // metros por pixel
-                float len = max(speed * 0.008 * _BG_RF_Fall.y, pixel * 2.0);
-                float width0 = far ? 0.004 : lerp(0.0012, 0.0024, Hash(id + 9.1));
+                float len = max(speed * 0.018 * _BG_RF_Fall.y, pixel * 2.0);
+                float width0 = far ? 0.006 : lerp(0.0015, 0.003, Hash(id + 9.1));
                 float width = max(width0, pixel * 1.3);
                 // Risco mais fino que um pixel: alargado, com a transparência compensada pela raiz (linear, a chuva
                 // de longe sumia; o olho percebe o risco fino mais do que a área dele).
@@ -121,8 +121,8 @@ Shader "Hidden/BetterGraphics/RainFall"
 
                 // A gota mostra o céu refratado e espalha para a frente a luz do sol e das luzes próximas.
                 float3 col = RainLight(w, view);
-                float base = far ? 0.25 : 0.5;
-                o.col = float4(col, base * fade * saturate(alphaScale));
+                float base = far ? 0.4 : 0.6;
+                o.col = float4(col, saturate(base * fade * saturate(alphaScale) * _BG_RF_CamVel.w));
                 return o;
             }
 

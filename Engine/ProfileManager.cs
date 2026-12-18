@@ -17,7 +17,9 @@ namespace BetterGraphics.Engine
         const float DiscardConfirmS = 5f;
 
         readonly Settings _settings;
-        readonly string _folder;
+        readonly string _folder, _exportFolder;
+        readonly List<string> _importable = new();
+        float _nextImportRefresh;
         readonly List<string> _names = new();
         float _nextListRefresh;
         string _cleanSnapshot;
@@ -34,6 +36,7 @@ namespace BetterGraphics.Engine
         {
             _settings = settings;
             _folder = Path.Combine(MelonEnvironment.UserDataDirectory, "BetterGraphics", "Perfis");
+            _exportFolder = Path.Combine(MelonEnvironment.UserDataDirectory, "BetterGraphics", "Exportados");
         }
 
         internal string Default => _settings.DefaultProfile.Value;
@@ -170,6 +173,87 @@ namespace BetterGraphics.Engine
             Active = null;
             RefreshList();
             Message = $"Perfil \"{name}\" excluído; os valores continuam em uso até carregar outro";
+        }
+
+        internal string ExportFolder => _exportFolder;
+
+        // Grava os valores em uso (mesmo modificados) em Exportados, com o nome do perfil, para mandar a outra pessoa.
+        internal void ExportActive()
+        {
+            string name = Active ?? "Meu ajuste";
+            string path = Path.Combine(_exportFolder, name + ProfileFormat.Extension);
+            try
+            {
+                Directory.CreateDirectory(_exportFolder);
+                File.WriteAllText(path, ProfileFormat.Write(name, _settings.Snapshot()));
+                Message = $"\"{name}\" exportado para UserData/BetterGraphics/Exportados";
+                _nextImportRefresh = 0f;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Message = "Não deu para exportar: " + error.Message;
+                ModLog.Warn(Message);
+            }
+        }
+
+        internal void OpenExportFolder()
+        {
+            try
+            {
+                Directory.CreateDirectory(_exportFolder);
+                var start = new System.Diagnostics.ProcessStartInfo("explorer.exe") { UseShellExecute = false };
+                start.ArgumentList.Add(_exportFolder);
+                System.Diagnostics.Process.Start(start)?.Dispose();
+            }
+            catch (Exception error)
+            {
+                Message = "Não deu para abrir a pasta: " + error.Message;
+            }
+        }
+
+        // Arquivos .cfg em Exportados: é onde o jogador põe o perfil que recebeu.
+        internal IReadOnlyList<string> Importable()
+        {
+            if (Time.unscaledTime < _nextImportRefresh) return _importable.ToArray();
+            _nextImportRefresh = Time.unscaledTime + ListRefreshS;
+            _importable.Clear();
+            try
+            {
+                if (Directory.Exists(_exportFolder))
+                    foreach (var path in Directory.GetFiles(_exportFolder, "*" + ProfileFormat.Extension))
+                        _importable.Add(Path.GetFileNameWithoutExtension(path));
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { }
+            _importable.Sort(StringComparer.CurrentCultureIgnoreCase);
+            return _importable.ToArray();
+        }
+
+        // Copia o arquivo para os perfis com um nome livre e carrega. Os valores passam pelas mesmas regras de qualquer
+        // perfil: chave desconhecida é ignorada e valor inválido volta ao padrão.
+        internal void Import(string fileName)
+        {
+            if (fileName == null || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) { Message = "Arquivo inválido"; return; }
+            var values = Read(Path.Combine(_exportFolder, fileName + ProfileFormat.Extension));
+            if (values == null) return;
+            if (Modified && Active != null)
+            {
+                Message = "Salve ou descarte o ajuste atual antes de importar";
+                return;
+            }
+            string name = ProfileFormat.UniqueName(fileName, n => File.Exists(PathOf(n)));
+            if (name == null) { Message = "Já existem perfis demais com esse nome"; return; }
+            try
+            {
+                Directory.CreateDirectory(_folder);
+                File.WriteAllText(PathOf(name), ProfileFormat.Write(name, values));
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Message = "Não deu para importar: " + error.Message;
+                return;
+            }
+            RefreshList();
+            if (Load(name)) Message = $"Perfil \"{name}\" importado e carregado";
         }
 
         void SetDefault(string name)

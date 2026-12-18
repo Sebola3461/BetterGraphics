@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using BetterGraphics.Core;
 using PBSLoaderCommonInterface;
 
@@ -10,6 +12,7 @@ namespace BetterGraphics.Engine
     internal static class MenuIntegration
     {
         static bool _advancedOpen;
+        static readonly HashSet<string> _openSections = new();
 
         internal static Painel Panel { get; private set; }
 
@@ -44,12 +47,30 @@ namespace BetterGraphics.Engine
                 .Campo("Salvar como novo", () => "", profiles.SaveAs, "Grava a qualidade e o Avançado num perfil novo", profiles.ValidateNew)
                 .Botoes(("Salvar no perfil", profiles.SaveActive), ("Abrir com o jogo", profiles.MakeActiveDefault))
                 .BotaoPerigo("Perfil em uso", profiles.DeleteActive, "Excluir", "O Original não pode ser excluído")
+                .Botoes(("Exportar perfil em uso", profiles.ExportActive), ("Abrir pasta", profiles.OpenExportFolder))
+                .Valor("Importar", () => "arquivos .cfg em UserData/BetterGraphics/Exportados")
+                .Lista(profiles.Importable, name => name, profiles.Import, null, _ => "clique para importar",
+                    altura: 0f, vazio: "Nenhum .cfg na pasta Exportados", compacta: true)
                 .Texto(() => profiles.Message);
-            panel.SecaoRecolhivel("Avançado", () => _advancedOpen, v => _advancedOpen = v)
-                .Se(() => _advancedOpen);
-            foreach (var entry in settings.AdvancedEntries) panel.Preferencia(entry);
-            foreach (var tuning in settings.TuningEntries) panel.Preferencia(tuning.Entry, tuning.Min, tuning.Max, tuning.Step);
+            panel.SecaoRecolhivel("Avançado", () => _advancedOpen, v => _advancedOpen = v);
+            AddSection(panel, "Módulos", s => s.AdvancedEntries, settings, (p, e) => p.Preferencia(e));
+            var titles = TuningSections.All.Select(section => section.Title).Append(TuningSections.Other);
+            foreach (var title in titles)
+            {
+                var entries = settings.TuningEntries.Where(t => TuningSections.Of(t.Entry.Identifier) == title).ToList();
+                if (entries.Count == 0) continue;
+                AddSection(panel, title, _ => entries, settings, (p, t) => p.Preferencia(t.Entry, t.Min, t.Max, t.Step));
+            }
             Panel = panel.FimSe();
+        }
+
+        // Blocos Se não se aninham: cada seção aparece com o Avançado aberto, e os ajustes dela com a seção aberta também.
+        static void AddSection<T>(Painel panel, string title, Func<Settings, IEnumerable<T>> entries, Settings settings, Action<Painel, T> add)
+        {
+            panel.Se(() => _advancedOpen)
+                .SecaoRecolhivel(title, () => _openSections.Contains(title), open => { if (open) _openSections.Add(title); else _openSections.Remove(title); })
+                .Se(() => _advancedOpen && _openSections.Contains(title));
+            foreach (var entry in entries(settings)) add(panel, entry);
         }
     }
 }

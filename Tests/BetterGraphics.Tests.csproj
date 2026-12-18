@@ -23,6 +23,12 @@
     <Compile Include="..\Core\Contracts.cs" Link="Core\Contracts.cs" />
     <Compile Include="..\Core\GameState.cs" Link="Core\GameState.cs" />
     <Compile Include="..\Core\GameEffectsMigration.cs" Link="Core\GameEffectsMigration.cs" />
+    <Compile Include="..\Core\DayCurve.cs" Link="Core\DayCurve.cs" />
+    <Compile Include="..\Core\WeatherFade.cs" Link="Core\WeatherFade.cs" />
+    <Compile Include="..\Core\ExposureContext.cs" Link="Core\ExposureContext.cs" />
+    <Compile Include="..\Core\TuningSections.cs" Link="Core\TuningSections.cs" />
+    <Compile Include="..\Core\ProfileFormat.cs" Link="Core\ProfileFormat.cs" />
+    <Compile Include="..\Core\QualityPresets.cs" Link="Core\QualityPresets.cs" />
   </ItemGroup>
 
 </Project>

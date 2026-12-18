@@ -15,6 +15,9 @@ namespace BetterGraphics.Engine
         // Histerese: devolve ao Enviro com o céu 55% fechado e retoma abaixo de 45%; num limite só, um clima parado
         // perto dele alternava os dois céus a cada quadro.
         const float HandBackCover = 0.55f, ResumeCover = 0.45f;
+        // Sol e ambiente passam aos do Enviro entre estes dois níveis de céu fechado, antes da troca de céu: na troca e na
+        // volta os dois já são os dele, e a luz não salta.
+        const float BlendStartCover = 0.2f;
         const float DenseHazeStart = 0.5f, DenseHazeFull = 2f;
         const float SkyShare = 1.15f, EquatorShare = 1.05f, GroundShare = 0.85f;
 
@@ -27,6 +30,7 @@ namespace BetterGraphics.Engine
         readonly Action _afterEnviro;
         readonly AtmosphereTuning _tuning;
         readonly PhysicalSky _sky;
+        readonly WeatherFade _rainFade = WeatherFade.ForRain();
         ModuleTier _tier;
         Light _sun;
         Color _sunBaseColor, _sunWrittenColor;
@@ -106,6 +110,7 @@ namespace BetterGraphics.Engine
             if (Time.frameCount != _coverFrame)
             {
                 _coverFrame = Time.frameCount;
+                _rainFade.Update(Clima.Chovendo ? 1f : 0f, Time.unscaledDeltaTime);
                 _cover = Approach(_cover, CoverTarget(sky), Time.unscaledDeltaTime, CoverTimeConstantS);
             }
             // Céu fechado (chuva): o céu físico, validado na 2.0 só para céu aberto, saía preto e sem névoa, e o nublado
@@ -118,8 +123,9 @@ namespace BetterGraphics.Engine
             _handedBack = false;
             bool full = _tier >= ModuleTier.Medium;
             _sky.AfterEnviro(sky, _cover, full, camera);
-            DriveSun(sky);
-            if (full) DriveAmbient(sky, camera);
+            float own = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BlendStartCover, ResumeCover, _cover));
+            DriveSun(sky, own);
+            if (full) DriveAmbient(sky, camera, own);
             // Preset trocado para um nível sem ambiente do céu com o jogo rodando: devolve o do Enviro.
             else RestoreAmbient();
         }
@@ -132,7 +138,7 @@ namespace BetterGraphics.Engine
             float clouds = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.9f, sky.currentWeatherSkyMod.a));
             float haze = RenderSettings.fogDensity * sky.fogSettings.distanceFogIntensity * 1000f * _tuning.FogMatch;
             float fog = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(DenseHazeStart, DenseHazeFull, haze));
-            return Mathf.Max(Mathf.Max(clouds, fog), Clima.Chovendo ? 1f : 0f);
+            return Mathf.Max(Mathf.Max(clouds, fog), _rainFade.Value);
         }
 
         void HandBack(Il2Cpp.EnviroSky sky)
@@ -143,7 +149,8 @@ namespace BetterGraphics.Engine
             _handedBack = true;
         }
 
-        void DriveSun(Il2Cpp.EnviroSky sky)
+        // own: 1 = sol do mod, 0 = o do Enviro.
+        void DriveSun(Il2Cpp.EnviroSky sky, float own)
         {
             if (_sun == null)
             {
@@ -159,6 +166,8 @@ namespace BetterGraphics.Engine
             }
             float golden = ExposureContext.GoldenFromSun(EnviroSun.ElevationDegrees());
             _sky.DriveSun(sky, _sun, _cover, _sunBaseIntensity, float.IsNaN(golden) ? 0f : golden);
+            _sun.intensity = Mathf.Lerp(_sunBaseIntensity, _sun.intensity, own);
+            _sun.color = Color.Lerp(_sunBaseColor, _sun.color, own);
             _sunWrittenIntensity = _sun.intensity;
             _sunWrittenColor = _sun.color;
         }
@@ -168,7 +177,7 @@ namespace BetterGraphics.Engine
         // físico (Skybox + DynamicGI) o chão do fim de tarde ficava azul: com o sol a 5° a luz direta quase não chega no
         // chão e só sobrava o azul do alto (E2b, asfalto B/R 1,19). De dia, fora da cabine, a escala compensa a exposição
         // mais baixa do mod; à noite e na cabine fica a cor do jogo (calibradas na E2), com transição contínua.
-        void DriveAmbient(Il2Cpp.EnviroSky sky, Camera camera)
+        void DriveAmbient(Il2Cpp.EnviroSky sky, Camera camera, float own)
         {
             var current = RenderSettings.ambientSkyColor;
             // RenderSettings são da cena: com cena nova o original é outro, mesmo que o aviso de cena ainda não tenha vindo.
@@ -203,7 +212,10 @@ namespace BetterGraphics.Engine
             float golden = ExposureContext.GoldenFromSun(EnviroSun.ElevationDegrees());
             float blue = _tuning.DaySkyBlue * (1f - gameShare) * (1f - (float.IsNaN(golden) ? 0f : golden));
             var skyTint = new Color(1f - blue, 1f, 1f + blue, 1f);
-            RenderSettings.ambientSkyColor = _baseAmbientColor * skyTint * (SkyShare * scale);
+            // A cor de cima do Enviro puxa para o lilás, e é ela que ilumina o chão.
+            float topNeutral = _tuning.DayTopNeutral * (1f - gameShare) * (1f - (float.IsNaN(golden) ? 0f : golden));
+            var top = Color.Lerp(_baseAmbientColor, Gray(_baseAmbientColor), topNeutral);
+            RenderSettings.ambientSkyColor = top * skyTint * (SkyShare * scale);
             // Dos lados e de baixo a luz é o horizonte, mais pálido que o zênite, e o rebote do chão: de dia a cor sai do azul
             // cru do Enviro para o cinza de mesma luminância. Sem isso a lataria branca ao sol ficava sat 0,10 (foto: 0,04).
             // Some com o sol baixo, como o azul de cima: o rebote quente do fim de tarde é o que dá o chão dourado.
@@ -211,8 +223,20 @@ namespace BetterGraphics.Engine
             var side = Color.Lerp(_baseAmbientColor, Gray(_baseAmbientColor), neutral);
             RenderSettings.ambientEquatorColor = side * (EquatorShare * scale);
             RenderSettings.ambientGroundColor = side * (GroundShare * scale);
+            if (own < 1f) BlendAmbientToEnviro(own);
             _writtenAmbientColor = RenderSettings.ambientSkyColor;
             _ambientScale = scale;
+        }
+
+        // Mesmas cores que o RestoreAmbient devolve: no Flat as três faixas são a cor de cima do Enviro.
+        void BlendAmbientToEnviro(float own)
+        {
+            bool flat = _baseAmbientMode != AmbientMode.Trilight;
+            var equator = flat ? _baseAmbientColor : _baseEquatorColor;
+            var ground = flat ? _baseAmbientColor : _baseGroundColor;
+            RenderSettings.ambientSkyColor = Color.Lerp(_baseAmbientColor, RenderSettings.ambientSkyColor, own);
+            RenderSettings.ambientEquatorColor = Color.Lerp(equator, RenderSettings.ambientEquatorColor, own);
+            RenderSettings.ambientGroundColor = Color.Lerp(ground, RenderSettings.ambientGroundColor, own);
         }
 
         static Color Gray(Color c)

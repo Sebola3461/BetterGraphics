@@ -21,6 +21,8 @@ namespace BetterGraphics.Engine
         const int SplashCells = 48, SplashParts = 6, Splashes = SplashCells * SplashCells * SplashParts;
         const float SplashCell = 0.5f;
         const int LightCount = 8;
+        // Fração da densidade na camada de longe: a câmera de fora, a 10-15 m do ônibus, vê quase só esta camada.
+        const float FarShare = 0.25f;
 
         static readonly IReadOnlyList<string> Owned = new[] { Core.Effects.Wetness, Core.Effects.RainFall };
         static readonly int G0 = Shader.PropertyToID("_BG_G0");
@@ -32,6 +34,7 @@ namespace BetterGraphics.Engine
 
         readonly RainTuning _tuning;
         readonly WindshieldRain _windshield = new();
+        readonly WeatherFade _rainFade = WeatherFade.ForRain();
         readonly RendererScan _shelterScan;
         readonly HashSet<IntPtr> _seenShelter = new();
         readonly List<ShelterCandidate> _candidates = new();
@@ -79,7 +82,7 @@ namespace BetterGraphics.Engine
 
         internal sealed class RainTuning
         {
-            readonly MelonLoader.MelonPreferences_Entry<float> _wetness, _rainIntensity, _density, _terminalVel, _stretch, _windshieldDrops, _bodyDrops;
+            readonly MelonLoader.MelonPreferences_Entry<float> _wetness, _rainIntensity, _density, _terminalVel, _stretch, _windshieldDrops, _bodyDrops, _dropVisibility;
 
             internal RainTuning(Settings s)
             {
@@ -88,6 +91,7 @@ namespace BetterGraphics.Engine
                 _density = s.Tune("RainParticleDensity", 220f, "Densidade da chuva (gotas/1000m³)", "Quantidade de gotas na GPU ao redor da câmera", 10f, 500f, 10f);
                 _terminalVel = s.Tune("RainTerminalVelocity", 9f, "Velocidade das gotas (m/s)", "Velocidade vertical de queda da chuva", 3f, 20f, 0.5f);
                 _stretch = s.Tune("RainMotionBlurStretch", 1.6f, "Rastro das gotas", "Comprimento do risco da chuva em movimento", 0.2f, 4f, 0.1f);
+                _dropVisibility = s.Tune("RainDropVisibility", 1f, "Visibilidade das gotas", "Multiplica a opacidade dos riscos de chuva", 0.2f, 3f, 0.05f);
                 _windshieldDrops = s.Tune("RainWindshieldDrops", 1f, "Gotas no para-brisa", "Simula gotas escorrendo no para-brisa e janelas (0 desliga)", 0f, 1f, 1f);
                 _bodyDrops = s.Tune("RainBodyDrops", 1f, "Água na lataria", "Gotas e filetes de água escorrendo na pintura do ônibus (0 desliga)", 0f, 1f, 1f);
             }
@@ -97,6 +101,7 @@ namespace BetterGraphics.Engine
             internal float Density => Math.Clamp(_density.Value, 10f, 500f);
             internal float TerminalVelocity => Math.Clamp(_terminalVel.Value, 3f, 20f);
             internal float Stretch => Math.Clamp(_stretch.Value, 0.2f, 4f);
+            internal float DropVisibility => Math.Clamp(_dropVisibility.Value, 0.2f, 3f);
             internal bool WindshieldDrops => _windshieldDrops.Value >= 0.5f;
             internal bool BodyDrops => _bodyDrops.Value >= 0.5f;
         }
@@ -125,6 +130,7 @@ namespace BetterGraphics.Engine
             ShelterActive = false;
             _shelterReady = false;
             _wetFallback = 0f;
+            _rainFade.Reset();
             _tier = ModuleTier.Off;
         }
 
@@ -145,6 +151,7 @@ namespace BetterGraphics.Engine
             _shelterReady = false;
             _hasPrevCam = false;
             _wetFallback = 0f;
+            _rainFade.Reset();
             _nextShelterDraw = 0f;
             _allLights.Clear();
             _rainLightsByPointer.Clear();
@@ -163,7 +170,7 @@ namespace BetterGraphics.Engine
                 return;
             }
 
-            float rawRain = RainIntensity();
+            float rawRain = _rainFade.Update(RainIntensity(), Time.deltaTime);
             float effectiveRain = Mathf.Clamp01(rawRain * _tuning.RainIntensity);
             float wetness = CurrentWetness(rawRain);
             bool needWet = wetness >= 0.01f && _tuning.Wetness > 0.01f;
@@ -478,7 +485,7 @@ namespace BetterGraphics.Engine
             float tierScale = _tier switch { ModuleTier.Ultra => 1.35f, ModuleTier.High => 1f, _ => 0.55f };
             float density = (_tuning.Density * tierScale) / 1000f;
             int near = Mathf.Min(MaxNear, Mathf.RoundToInt(density * NearBox.x * NearBox.y * NearBox.z));
-            int far = Mathf.Min(MaxFar, Mathf.RoundToInt(density * 0.02f * FarBox.x * FarBox.y * FarBox.z));
+            int far = Mathf.Min(MaxFar, Mathf.RoundToInt(density * FarShare * FarBox.x * FarBox.y * FarBox.z));
             float fog = 0f;
             var sky = EnviroSun.Sky;
             if (sky != null) { try { fog = sky.Weather.currentActiveWeatherPreset.fogDensity; } catch { } }
@@ -495,7 +502,7 @@ namespace BetterGraphics.Engine
                 mat.SetVector("_BG_RF_Far", new Vector4(FarBox.x, FarBox.y, FarBox.z, near + far));
                 mat.SetVector("_BG_RF_Wind", new Vector4(wind.x, wind.y, turbulence, time));
                 mat.SetVector("_BG_RF_Fall", new Vector4(_tuning.TerminalVelocity, _tuning.Stretch, Mathf.Pow(rain, 1.15f), fog));
-                mat.SetVector("_BG_RF_CamVel", _camVel);
+                mat.SetVector("_BG_RF_CamVel", new Vector4(_camVel.x, _camVel.y, _camVel.z, _tuning.DropVisibility));
                 mat.SetVector("_BG_RF_Splash", new Vector4(SplashCells, SplashCell, 0.5f, rain));
                 if (_shelterReady && _shelterMap != null) mat.SetTexture("_BG_RF_Shelter", _shelterMap);
                 mat.SetVector("_BG_RF_ShelterArea", CurrentShelterArea);

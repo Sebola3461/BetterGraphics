@@ -46,6 +46,22 @@ namespace BetterGraphics.Core
             return text.ToString();
         }
 
+        // Nome livre para um perfil importado: o do arquivo, ou ele com " 2", " 3"... se já existir ou for o Original.
+        // Nome inválido vira "Importado". exists diz se já há perfil com aquele nome.
+        public static string UniqueName(string wanted, Func<string, bool> exists)
+        {
+            string baseName = ValidateName(wanted) == null || IsBuiltIn(wanted ?? "") ? wanted.Trim() : "Importado";
+            if (!IsBuiltIn(baseName) && !exists(baseName)) return baseName;
+            for (int i = 2; i < 1000; i++)
+            {
+                string suffix = " " + i;
+                string head = baseName.Length + suffix.Length > MaxNameLength ? baseName.Substring(0, MaxNameLength - suffix.Length).TrimEnd() : baseName;
+                string candidate = head + suffix;
+                if (!exists(candidate)) return candidate;
+            }
+            return null;
+        }
+
         // A última ocorrência de uma chave vale. Linha sem '=' ou com chave vazia é ignorada.
         public static Dictionary<string, string> Parse(string text)
         {
