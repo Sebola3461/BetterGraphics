@@ -8,7 +8,7 @@ namespace BetterGraphics.Engine
     // não viram um passe por objeto, e sem HDR não há exposição nem curva de tom. Medido na E0: na qualidade 6 o
     // próprio jogo já roda a câmera da partida em deferred + HDR; numa qualidade em que não rode, o mod liga. O nível
     // Low mantém o caminho do jogo (preset Muito Baixo, orçamento de 2 fps) e só garante o HDR.
-    // As câmeras de espelho e GPS (RenderTexture) não são tocadas.
+    // As câmeras dos retrovisores também passam a HDR (MirrorSurfaces); a do GPS não é tocada.
     internal sealed class CameraModule : IGraphicsModule
     {
         const float CheckIntervalS = 1f;
@@ -21,6 +21,7 @@ namespace BetterGraphics.Engine
         ModuleTier _tier;
         float _nextCheck;
         bool _reportedOverride;
+        readonly MirrorSurfaces _mirrors = new();
 
         public string Id => ModuleIds.Camera;
         public IReadOnlyList<string> Effects => Owned;
@@ -34,6 +35,7 @@ namespace BetterGraphics.Engine
         public void Disable()
         {
             Release();
+            _mirrors.Release();
             _tier = ModuleTier.Off;
         }
 
@@ -46,6 +48,8 @@ namespace BetterGraphics.Engine
         // exemplo), o valor novo passa a ser o original: desligar tem de devolver o que o jogo pediu por último.
         public void Tick()
         {
+            if (Sdk.Fase == Fase.Dirigindo && GameplayCamera.Current != null) _mirrors.Tick();
+            else _mirrors.Release();
             if (Time.unscaledTime < _nextCheck) return;
             _nextCheck = Time.unscaledTime + CheckIntervalS;
             if (_camera == null || Sdk.Fase != Fase.Dirigindo) { Retarget(); return; }
@@ -97,6 +101,6 @@ namespace BetterGraphics.Engine
 
         public string Describe() => _camera == null
             ? "sem câmera"
-            : $"{_camera.name}: {_camera.actualRenderingPath}, HDR {_camera.allowHDR} (original {_originalPath}, HDR {_originalHdr})";
+            : $"{_camera.name}: {_camera.actualRenderingPath}, HDR {_camera.allowHDR} (original {_originalPath}, HDR {_originalHdr}), espelhos {_mirrors.Count}";
     }
 }

@@ -27,6 +27,8 @@ namespace BetterGraphics.Engine
         const float ExposureEpsilonEv = 0.005f;
 
         static readonly IReadOnlyList<string> Owned = new[] { Core.Effects.PostStack };
+        static readonly int ToneLutId = Shader.PropertyToID("_BG_ToneLut"), ToneExposureId = Shader.PropertyToID("_BG_ToneExposure"),
+            ToneMeteringId = Shader.PropertyToID("_BG_ToneMetering");
 
         readonly ExposureContext _context = new();
         readonly GamePostSuppressor _suppressor = new();
@@ -158,6 +160,7 @@ namespace BetterGraphics.Engine
             }
             _layer = null;
             _camera = null;
+            Shader.SetGlobalVector(ToneExposureId, Vector4.zero);
             // Troca de câmera com o mod ligado também passa por aqui: só devolve os efeitos do jogo ao desligar.
             if (_tier == ModuleTier.Off) GamePostSuppressor.RestoreGameEffects();
         }
@@ -253,6 +256,14 @@ namespace BetterGraphics.Engine
             UploadLut(ToneCurve.Bake(NextGrade()));
         }
 
+        // Exposição para o que é revelado fora do pós (MirrorDevelop): o espelho mostra a rua, então a compensação da cabine
+        // fica de fora.
+        void PublishStreetExposure()
+        {
+            Shader.SetGlobalVector(ToneExposureId, new Vector4(Mathf.Pow(2f, _context.StreetEv), Mathf.Pow(2f, _tuning.MinEv), Mathf.Pow(2f, _tuning.MaxEv), 1f));
+            Shader.SetGlobalVector(ToneMeteringId, _volume.StreetMetering / 100f);
+        }
+
         void UpdateExposure()
         {
             bool inside = VehicleBody.Contains(_camera.transform.position);
@@ -262,6 +273,7 @@ namespace BetterGraphics.Engine
                 _appliedEv = ev;
                 _volume.SetPostExposure(ev);
             }
+            PublishStreetExposure();
             if (inside == _appliedInside && Math.Abs(_context.Golden - _meteredGolden) < RebakeStep) return;
             _appliedInside = inside;
             _meteredGolden = _context.Golden;
@@ -331,6 +343,7 @@ namespace BetterGraphics.Engine
             _lut.SetPixels(_pixels);
             _lut.Apply(false);
             _volume.SetLut(_lut);
+            Shader.SetGlobalTexture(ToneLutId, _lut);
         }
 
         static Texture3D CreateLut()

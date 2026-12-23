@@ -136,15 +136,17 @@ namespace BetterGraphics.Engine
         // Na cabine metade da tela é interior escuro e puxava a exposição para cima, estourando a rua pelo para-brisa:
         // lá dentro a medição ignora mais das áreas escuras. Com o sol baixo é o contrário: o céu claro ocupa boa parte
         // da tela e fechava a exposição (céu cinza e primeiro plano apagado, E2b); a medição deixa de fora os claros.
+        internal Vector2 StreetMetering { get; private set; } = new(50f, 95f);
+
         internal void SetMetering(bool inside, float golden, PostTuning tuning)
         {
-            var outside = Vector2.Lerp(new Vector2(50f, 95f), tuning.GoldenMetering, golden);
+            StreetMetering = Vector2.Lerp(new Vector2(50f, 95f), tuning.GoldenMetering, golden);
             // Dentro da cabine também limita o topo na hora dourada para o sol visto pela janela não fechar demais a exposição.
             var insideRange = Vector2.Lerp(
                 new Vector2(tuning.CabinMetering, 94f),
                 new Vector2(Mathf.Max(35f, tuning.GoldenMetering.x), Mathf.Min(82f, tuning.GoldenMetering.y + 7f)),
                 golden);
-            PostParameters.Set(_exposure.filtering, inside ? insideRange : outside);
+            PostParameters.Set(_exposure.filtering, inside ? insideRange : StreetMetering);
             PostParameters.Set(_ao.radius, inside ? 0.24f : 0.40f);
             PostParameters.Set(_ao.intensity, inside ? Mathf.Min(1.2f, tuning.AoIntensity * 1.1f) : tuning.AoIntensity);
         }

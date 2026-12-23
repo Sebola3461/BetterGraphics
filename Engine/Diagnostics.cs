@@ -80,13 +80,13 @@ namespace BetterGraphics.Engine
             }
             lines.Sort(StringComparer.Ordinal);
             foreach (var line in lines) text.AppendLine(line);
-            // Espelhos e GPS ligam e desligam pela visibilidade, e o mod não toca neles: só o nome, inclusive as
-            // desligadas, para a comparação antes/depois continuar mecânica.
+            // Espelhos e GPS ligam e desligam pela visibilidade: entram também as desligadas, para a comparação
+            // antes/depois continuar mecânica.
             var targets = new List<string>();
             foreach (var camera in UnityEngine.Object.FindObjectsOfType<Camera>(true))
-                if (camera.targetTexture != null) targets.Add($"{camera.transform.root.name}/{camera.name}");
+                if (camera.targetTexture != null) targets.Add($"{camera.transform.root.name}/{camera.name} ({camera.targetTexture.format}, HDR {camera.allowHDR})");
             targets.Sort(StringComparer.Ordinal);
-            text.AppendLine("câmeras com textura (não tocadas): " + string.Join(", ", targets));
+            text.AppendLine("câmeras com textura: " + string.Join(", ", targets));
         }
 
         // Quantos componentes da pilha do jogo estão ligados: depois de desligar o mod, tem de voltar ao que era antes.

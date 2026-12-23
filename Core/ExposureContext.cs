@@ -24,6 +24,8 @@ namespace BetterGraphics.Core
         public float Golden => _golden;
         public float Overcast => _overcast.Value;
         public float Cabin => _cabin;
+        // A mesma compensação vista de fora do ônibus, esteja a câmera onde estiver.
+        public float StreetEv { get; private set; }
 
         // sunElevation em graus (NaN sem céu, nos menus: vale a hora do relógio).
         public float Update(float hour, float sunElevation, bool raining, string weather, bool inside, in ExposureOffsets offsets, float dt)
@@ -36,16 +38,22 @@ namespace BetterGraphics.Core
             float overcast = _overcast.Update(OvercastTarget(raining, weather), dt);
             _cabin = Approach(_cabin, inside ? 1f : 0f, dt, CabinTimeConstantS);
 
+            float hourEv = DayCurve.Exposure(hour, offsets.DayCurveEv);
+            StreetEv = SceneEv(offsets, overcast, 0f) + hourEv;
+            // De dia a cabine segura a exposição pelo para-brisa; à noite o interior é que precisa abrir.
+            float cabinEv = offsets.CabinEv + (offsets.CabinNightEv - offsets.CabinEv) * _night;
+            return SceneEv(offsets, overcast, _cabin) + hourEv + cabinEv * _cabin;
+        }
+
+        float SceneEv(in ExposureOffsets offsets, float overcast, float cabin)
+        {
             float ev = offsets.DayEv + (offsets.NightEv - offsets.DayEv) * _night;
             // Sol baixo: mantém a exposição da hora dourada consistente entre câmera externa e interna (apenas suavizada
             // um pouco dentro da cabine para preservar a legibilidade do painel).
-            ev += offsets.GoldenEv * _golden * (1f - 0.30f * _cabin);
+            ev += offsets.GoldenEv * _golden * (1f - 0.30f * cabin);
             // A chuva escurece a rua; dentro da cabine quem manda é o interior, e somar as duas apagava o salão.
-            ev += offsets.OvercastEv * overcast * (1f - _night) * (1f - _cabin);
-            // De dia a cabine segura a exposição pelo para-brisa; à noite o interior é que precisa abrir.
-            float cabinEv = offsets.CabinEv + (offsets.CabinNightEv - offsets.CabinEv) * _night;
-            ev += DayCurve.Exposure(hour, offsets.DayCurveEv);
-            return ev + cabinEv * _cabin;
+            ev += offsets.OvercastEv * overcast * (1f - _night) * (1f - cabin);
+            return ev;
         }
 
         // Noite pela altura do sol: 0 até o sol 2° abaixo do horizonte, 1 com ele 10° abaixo; a hora azul fica entre os
