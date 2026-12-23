@@ -20,6 +20,7 @@ namespace BetterGraphics.Engine
         readonly PhotoCameraRig _rig = new();
         readonly PhotoPanel _panel;
         readonly PhotoLook _look = new();
+        readonly PhotoPaint _paint = new();
         readonly PhotoFocus _focus = new();
         readonly PhotoSky _sky = new();
         readonly PhotoOverlays _overlays = new();
@@ -35,7 +36,7 @@ namespace BetterGraphics.Engine
         PhotoMode(BetterGraphicsMod mod)
         {
             _mod = mod;
-            _panel = new PhotoPanel(_rig, _look, _focus, _sky, () => _before?.Frozen == true, () => mod.Post.Enabled, Reframe, RequestShot);
+            _panel = new PhotoPanel(_rig, _look, _paint, _focus, _sky, () => _before?.Frozen == true, () => mod.Post.Enabled, () => mod.Materials.HasBusPaint, Reframe, RequestShot);
             _capture = new PhotoCapture(
                 path => Notify(Gravidade.Info, "Foto salva", path),
                 reason => Notify(Gravidade.Aviso, "A foto não foi salva", reason));
@@ -100,6 +101,7 @@ namespace BetterGraphics.Engine
             Hold();
             _controls.Apply(_rig);
             if (_controls.Clicked.HasValue) Click(_controls.Clicked.Value);
+            _mod.Reflections.PhotoDetail = _paint.Changed && _mod.Materials.HasBusPaint;
             ShowOverlays();
         }
 
@@ -231,6 +233,7 @@ namespace BetterGraphics.Engine
             _look.ResetEffects();
             _focus.FollowBus();
             _mod.Post.Photo = _look;
+            _mod.Materials.PhotoPaint = _paint;
             Hold();
             _controls.Release();
             _panel.Open();
@@ -281,6 +284,8 @@ namespace BetterGraphics.Engine
             _grid.Show(false);
             _overlays.Restore();
             _mod.Post.Photo = null;
+            _mod.Materials.PhotoPaint = null;
+            _mod.Reflections.PhotoDetail = false;
             _mod.Post.InstantExposure = false;
             Vista.Assumir(Owner, false);
             try
@@ -381,6 +386,11 @@ namespace BetterGraphics.Engine
                     _look.Vignette = command.Float(2);
                     _look.Grain = command.Float(3);
                     _look.Bloom = command.Float(4);
+                    break;
+                case "lataria":
+                    _paint.Coat = command.Float(1);
+                    _paint.Polish = command.Float(2);
+                    _paint.Mirror = command.Float(3);
                     break;
                 case "foco":
                     if (Active) _focus.Pick(_before.Camera, new Vector2(command.Float(1), command.Float(2)), VehicleBody.Center());

@@ -9,6 +9,7 @@ Shader "BetterGraphics/ClearCoat"
     {
         _BG_CoatSmoothness ("Lisura do verniz", Range(0, 1)) = 0.95
         _BG_CoatStrength ("Força", Range(0, 1)) = 1
+        _BG_CoatMirror ("Espelhado (só no modo foto)", Range(0, 1)) = 0
     }
     CGINCLUDE
     #include "UnityCG.cginc"
@@ -16,7 +17,7 @@ Shader "BetterGraphics/ClearCoat"
     #include "AutoLight.cginc"
     #include "UnityStandardUtils.cginc"
 
-    float _BG_CoatSmoothness, _BG_CoatStrength;
+    float _BG_CoatSmoothness, _BG_CoatStrength, _BG_CoatMirror, _BG_ReflProbeCut;
     float _BG_CoatWetness, _BG_CoatRain, _BG_CoatSpeed, _BG_CoatHasBus;
     float4x4 _BG_WorldToBus;
     sampler2D _BG_ReflShelter;
@@ -252,12 +253,14 @@ Shader "BetterGraphics/ClearCoat"
                 float3 N;
                 float coatSmooth, k, dropMask;
                 ComputeBodyWater(i, rawN, N, coatSmooth, k, dropMask);
+                k = max(k, _BG_CoatMirror);
 
                 float3 V = normalize(_WorldSpaceCameraPos - i.world);
                 float NoV = saturate(dot(N, V));
                 float pr = 1.0 - coatSmooth;
                 // Fresnel com rugosidade: o verniz gasto não vira espelho total no ângulo rasante; na gota dá borda nítida.
-                float f0 = lerp(0.04, 0.09, dropMask);
+                // Espelhado passa do que um verniz reflete, e aí a sombra não pode mais abafar o reflexo.
+                float f0 = lerp(lerp(0.04, 0.09, dropMask), 0.6, _BG_CoatMirror);
                 float F = f0 + (max(1.0 - pr, f0) - f0) * pow(1.0 - NoV, 5.0);
 
                 float3 dir = reflect(-V, N);
@@ -265,6 +268,7 @@ Shader "BetterGraphics/ClearCoat"
                     dir = BoxProjectedCubemapDirection(dir, i.world, unity_SpecCube0_ProbePosition, unity_SpecCube0_BoxMin, unity_SpecCube0_BoxMax);
                 float mip = pr * (1.7 - 0.7 * pr) * UNITY_SPECCUBE_LOD_STEPS;
                 float3 env = DecodeHDR(UNITY_SAMPLE_TEXCUBE_LOD(unity_SpecCube0, dir, mip), unity_SpecCube0_HDR);
+                env /= 1.0 - _BG_ReflProbeCut * _BG_CoatMirror;
 
                 UNITY_LIGHT_ATTENUATION(atten, i, i.world);
                 float3 L = normalize(_WorldSpaceLightPos0.xyz);
@@ -275,8 +279,9 @@ Shader "BetterGraphics/ClearCoat"
                 float sunCone = pow(saturate(dot(normalize(dir), L)), 2.5);
                 float envLum = dot(env, float3(0.2126, 0.7152, 0.0722));
                 if (envLum > 1.0) env *= (1.0 + log(1.0 + envLum - 1.0) * 0.30) / envLum;
-                env *= lerp(0.18, 1.0, litFactor) * lerp(1.0 - 0.85 * sunCone, 1.0, litFactor);
-                F *= lerp(0.45 + 0.55 * NoV, 1.0, litFactor);
+                float open = max(litFactor, _BG_CoatMirror);
+                env *= lerp(0.18, 1.0, open) * lerp(1.0 - 0.85 * sunCone, 1.0, open);
+                F *= lerp(0.45 + 0.55 * NoV, 1.0, open);
 
                 float3 sun = _LightColor0.rgb * CoatSpecular(N, V, L, coatSmooth) * atten;
 
@@ -304,6 +309,7 @@ Shader "BetterGraphics/ClearCoat"
                 float3 N;
                 float coatSmooth, k, dropMask;
                 ComputeBodyWater(i, rawN, N, coatSmooth, k, dropMask);
+                k = max(k, _BG_CoatMirror);
 
                 float3 V = normalize(_WorldSpaceCameraPos - i.world);
                 float3 L = normalize(UnityWorldSpaceLightDir(i.world));

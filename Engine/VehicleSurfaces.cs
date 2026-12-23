@@ -63,8 +63,25 @@ namespace BetterGraphics.Engine
         internal VehicleSurfaces(MaterialsTuning tuning) => _tuning = tuning;
 
         internal int CoatCount => _coated.Count;
+        // Sobe a cada peça envernizada. A contagem não serve para notar peça nova: outra pode ter saído no mesmo quadro.
+        internal int CoatVersion { get; private set; }
         internal int GlassCount => _glazed.Count;
         internal int ExtraCount { get; private set; }
+        // O verniz entra depois do único material da peça.
+        internal const int CoatSlot = 1;
+
+        internal List<Renderer> CoatedParts(Transform vehicle)
+        {
+            var parts = new List<Renderer>();
+            foreach (var (renderer, _) in _coated.Values)
+            {
+                if (renderer == null || !renderer.transform.IsChildOf(vehicle)) continue;
+                var materials = renderer.sharedMaterials;
+                if (materials.Length > CoatSlot && materials[CoatSlot] == _coat) parts.Add(renderer);
+            }
+            return parts;
+        }
+
         internal int Entries => _coated.Count + _glazed.Count + _paints.Count + _glassClones.Count;
         readonly HashSet<string> _glassSeen = new();
 
@@ -136,6 +153,7 @@ namespace BetterGraphics.Engine
             }
             var original = renderer.sharedMaterials;
             _coated[renderer.Pointer] = (renderer, original);
+            CoatVersion++;
             renderer.sharedMaterials = new[] { paint, _coat };
             PaintBase(paint, PaintRole.CoatedPaint);
         }

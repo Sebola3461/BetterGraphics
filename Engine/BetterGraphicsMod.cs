@@ -28,6 +28,8 @@ namespace BetterGraphics.Engine
         internal ModuleHost Host { get; private set; }
         internal string Blocker { get; private set; }
         internal PostModule Post { get; private set; }
+        internal MaterialsModule Materials { get; private set; }
+        internal ReflectionsModule Reflections { get; private set; }
         internal ProfileManager Profiles { get; private set; }
         // Nulo quando a PBSLoaderCommonUtils instalada não tem o que o modo foto precisa.
         internal PhotoMode Photo { get; private set; }
@@ -43,9 +45,11 @@ namespace BetterGraphics.Engine
             Post = new PostModule(Settings);
             Host.Register(Post);
             Host.Register(new AtmosphereModule(Settings, Budget));
-            Host.Register(new MaterialsModule(Settings));
+            Materials = new MaterialsModule(Settings);
+            Host.Register(Materials);
             Host.Register(new LightingModule(Settings));
-            Host.Register(new ReflectionsModule(Settings));
+            Reflections = new ReflectionsModule(Settings);
+            Host.Register(Reflections);
             Host.Register(new InteriorModule(Settings));
             Host.Register(new RainModule(Settings));
             // Depois dos módulos: os ajustes finos de cada um só existem depois que ele é criado.

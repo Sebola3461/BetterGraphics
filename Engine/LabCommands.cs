@@ -17,7 +17,7 @@ namespace BetterGraphics.Engine
     //   camcru CAMINHO 0|1 (caminho e HDR crus da câmera principal, para testar a restauração com o mod desligado)
     //   post (estado do pós do mod e da pilha do jogo) | modulos (nível e estado de cada módulo) | painel 0|1 (fecha/abre o painel de gráficos) | qualidade N (nível da Unity, teste de custo)
     //   foto 1|0|info | foto x (fecha pelo painel) | foto reenquadrar | foto modo 0|1 | foto girar DX DY | foto mover DX DY (em alturas de tela) | foto aproximar CLIQUES | foto lente FOV INCLINACAO | foto sobre X Y (há interface nesse ponto da tela?)
-    //   foto aba N | foto filtro N FORCA | foto cor EV CONTRASTE SATURACAO TEMPERATURA MATIZ | foto efeitos DESFOQUE VINHETA GRAO BLOOM | foto foco X Y | foto hora H | foto clima PRESET | foto tirar TAMANHO | foto esconder 0|1 | foto grade 0|1
+    //   foto aba N | foto filtro N FORCA | foto cor EV CONTRASTE SATURACAO TEMPERATURA MATIZ | foto efeitos DESFOQUE VINHETA GRAO BLOOM | foto lataria VERNIZ POLIMENTO ESPELHADO | foto foco X Y | foto hora H | foto clima PRESET | foto tirar TAMANHO | foto esconder 0|1 | foto grade 0|1
     //   paradas | irparada N | sair
     internal sealed class LabCommands
     {

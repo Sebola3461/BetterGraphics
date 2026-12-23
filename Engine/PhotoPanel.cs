@@ -13,29 +13,31 @@ namespace BetterGraphics.Engine
         const string Percent = "0%", Signed = "+0;-0;0", Stops = "+0.0;-0.0;0.0";
         const float FreeLowest = -3f, FreeHighest = 40f;
 
-        const int CameraTab = 0, ColorTab = 1, EffectsTab = 2, SkyTab = 3, ShotTab = 4;
+        const int CameraTab = 0, ColorTab = 1, EffectsTab = 2, PaintTab = 3, SkyTab = 4, ShotTab = 5;
 
         readonly PhotoCameraRig _rig;
         readonly PhotoLook _look;
+        readonly PhotoPaint _paint;
         readonly PhotoFocus _focus;
         readonly PhotoSky _sky;
         readonly Func<bool> _frozen, _developsImage;
         readonly Painel _panel;
         int _scale = 1;
 
-        internal PhotoPanel(PhotoCameraRig rig, PhotoLook look, PhotoFocus focus, PhotoSky sky, Func<bool> frozen, Func<bool> developsImage, Action reframe, Action shoot)
+        internal PhotoPanel(PhotoCameraRig rig, PhotoLook look, PhotoPaint paint, PhotoFocus focus, PhotoSky sky, Func<bool> frozen, Func<bool> developsImage, Func<bool> hasPaint, Action reframe, Action shoot)
         {
-            _rig = rig; _look = look; _focus = focus; _sky = sky; _frozen = frozen; _developsImage = developsImage;
+            _rig = rig; _look = look; _paint = paint; _focus = focus; _sky = sky; _frozen = frozen; _developsImage = developsImage;
             _panel = Paineis.Criar(Settings.MainCategory, "Foto", Title);
             _panel.Direita = true;
             _panel.Alerta(() => "Arraste na imagem para girar e com o botão direito para deslocar. A roda aproxima.", () => NivelAlerta.Info,
                     () => frozen() ? "Jogo congelado" : "Em sala, o jogo continua")
-                .Abas(() => Tab, index => Tab = index, () => "Câmera", () => "Cor", () => "Efeitos", () => "Céu", () => "Foto");
+                .Abas(() => Tab, index => Tab = index, () => "Câmera", () => "Cor", () => "Efeitos", () => "Lataria", () => "Céu", () => "Foto");
             AddCamera(reframe);
             _panel.Se(() => (Tab == ColorTab || Tab == EffectsTab) && !_developsImage())
                 .Texto(() => "O pós-processamento do BetterGraphics está desligado: cor e efeitos não aparecem na foto.");
             AddColor();
             AddEffects();
+            AddPaint(hasPaint);
             AddSky();
             AddShot();
             _panel.FimSe()
@@ -91,6 +93,16 @@ namespace BetterGraphics.Engine
             .Faixa("Bordas escuras", () => _look.Vignette, v => _look.Vignette = v, 0f, 1f, 0.01f, Percent)
             .Faixa("Granulado", () => _look.Grain, v => _look.Grain = v, 0f, 1f, 0.01f, Percent)
             .Botoes(("Tirar todos os efeitos", _look.ResetEffects));
+
+        void AddPaint(Func<bool> hasPaint) => _panel.Se(() => Tab == PaintTab && !hasPaint())
+            .Texto(() => "O BetterGraphics não mexe na pintura deste ônibus. Isso acontece com o ônibus da Fase Extra, que traz a pintura própria, e com os materiais no nível baixo.")
+            .Se(() => Tab == PaintTab && hasPaint())
+            .Secao("Pintura do ônibus")
+            .Faixa("Verniz", () => _paint.Coat, v => _paint.Coat = v, 0f, 1f, 0.01f, Percent)
+            .Faixa("Polimento", () => _paint.Polish, v => _paint.Polish = v, 0f, 1f, 0.01f, Percent)
+            .Faixa("Espelhado", () => _paint.Mirror, v => _paint.Mirror = v, 0f, 1f, 0.01f, Percent)
+            .Texto(() => "Espelhado aumenta o reflexo, e o polimento deixa ele nítido. O verniz é o brilho normal da pintura.")
+            .Botoes(("Voltar à pintura do ônibus", _paint.Reset));
 
         void AddSky() => _panel.Se(() => Tab == SkyTab && !_frozen())
             .Texto(() => "Em sala, a hora e o clima são os mesmos para todos e não mudam na foto.")

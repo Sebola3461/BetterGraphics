@@ -50,6 +50,7 @@ namespace BetterGraphics.Engine
             RestoreDeferredShader();
             _sky.Disable();
             ExtraBus.RestoreReflectionBalance();
+            Shader.SetGlobalFloat(ProbeCutId, 0f);
             if (_outerGo != null) _outerGo.SetActive(false);
             if (_innerGo != null) _innerGo.SetActive(false);
             _outerRenderId = _innerRenderId = -1;
@@ -89,7 +90,7 @@ namespace BetterGraphics.Engine
             bool interiorZone = sky != null && sky.interiorMode;
             ExtraBus.ApplyReflectionBalance(interiorZone);
 
-            if (_tier >= ModuleTier.Medium)
+            if (_tier >= ModuleTier.Medium || PhotoDetail)
             {
                 UpdateOuterProbe(camera, interiorZone);
                 UpdateInnerProbe(camera, interiorZone);
@@ -129,6 +130,15 @@ namespace BetterGraphics.Engine
             if (!RainModule.ShelterActive) Shader.SetGlobalVector("_BG_ReflShelterArea", Vector4.zero);
         }
 
+        const int PhotoResolution = 1024;
+        const float PhotoInterval = 0.5f;
+        const float TunnelProbeCut = 0.75f;
+        // O ClearCoat espelhado desfaz o corte: com ele, o reflexo cobriria a tinta de cinza-escuro.
+        static readonly int ProbeCutId = Shader.PropertyToID("_BG_ReflProbeCut");
+
+        // A lataria mexida no modo foto mostra o entorno de perto: pede a sonda mesmo no nível baixo, e com mais detalhe.
+        internal bool PhotoDetail { get; set; }
+
         void UpdateOuterProbe(Camera camera, bool interiorZone)
         {
             if (_outerGo == null)
@@ -155,11 +165,19 @@ namespace BetterGraphics.Engine
             int res = ExtraBus.IsActive
                 ? (_tier >= ModuleTier.High ? 128 : 64)
                 : _tier switch { ModuleTier.Ultra => 512, ModuleTier.High => 256, _ => 128 };
-            if (_outerProbe.resolution != res) { _outerProbe.resolution = res; _outerRenderId = -1; }
+            if (PhotoDetail) res = Math.Max(res, PhotoResolution);
+            if (_outerProbe.resolution != res)
+            {
+                _outerProbe.resolution = res;
+                _outerRenderId = -1;
+                _nextOuterRender = 0f;
+                _lastOuterPos = Vector3.positiveInfinity;
+            }
 
             int mask = camera.cullingMask & ~(1 << 5);
             if (_outerProbe.cullingMask != mask) { _outerProbe.cullingMask = mask; _outerRenderId = -1; }
-            _outerProbe.intensity = _tuning.ProbeIntensity * (interiorZone ? 0.25f : 1f);
+            _outerProbe.intensity = _tuning.ProbeIntensity * (interiorZone ? 1f - TunnelProbeCut : 1f);
+            Shader.SetGlobalFloat(ProbeCutId, interiorZone ? TunnelProbeCut : 0f);
             if (!_outerGo.activeSelf) { _outerGo.SetActive(true); _outerRenderId = -1; _nextOuterRender = 0f; }
 
             var bus = Veiculo.Raiz;
@@ -177,11 +195,14 @@ namespace BetterGraphics.Engine
             if (_outerRenderId != -1 && !_outerProbe.IsFinishedRendering(_outerRenderId)) return;
 
             var pos = _outerGo.transform.position;
-            float stationaryInterval = _tuning.StationaryInterval;
+            // Na foto a hora e o clima mudam de uma vez, e a lataria mostraria o céu anterior.
+            float stationaryInterval = PhotoDetail ? PhotoInterval : _tuning.StationaryInterval;
             if ((pos - _lastOuterPos).sqrMagnitude < 4f && Time.unscaledTime < _lastOuterTime + stationaryInterval) return;
 
             _lastOuterPos = pos;
             _lastOuterTime = Time.unscaledTime;
+            // Refazer 1024 px num quadro só trava a câmera da foto. A primeira vez sai inteira, senão a lataria piscaria preta.
+            _outerProbe.timeSlicingMode = PhotoDetail && _outerRenderId != -1 ? ReflectionProbeTimeSlicingMode.IndividualFaces : ReflectionProbeTimeSlicingMode.NoTimeSlicing;
             _outerRenderId = _outerProbe.RenderProbe();
             float moveInterval = ExtraBus.IsActive ? Math.Max(_tuning.ProbeInterval, 0.8f) : _tuning.ProbeInterval;
             _nextOuterRender = Time.unscaledTime + moveInterval;
