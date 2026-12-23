@@ -102,7 +102,7 @@ namespace BetterGraphics.Engine
             .Faixa("Polimento", () => _paint.Polish, v => _paint.Polish = v, 0f, 1f, 0.01f, Percent)
             .Faixa("Espelhado", () => _paint.Mirror, v => _paint.Mirror = v, 0f, 1f, 0.01f, Percent)
             .Texto(() => "Espelhado aumenta o reflexo, e o polimento deixa ele nítido. O verniz é o brilho normal da pintura.")
-            .Botoes(("Voltar à pintura do ônibus", _paint.Reset));
+            .Botoes(("Voltar à pintura do jogo", _paint.Reset));
 
         void AddSky() => _panel.Se(() => Tab == SkyTab && !_frozen())
             .Texto(() => "Em sala, a hora e o clima são os mesmos para todos e não mudam na foto.")

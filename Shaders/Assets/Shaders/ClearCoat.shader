@@ -9,7 +9,7 @@ Shader "BetterGraphics/ClearCoat"
     {
         _BG_CoatSmoothness ("Lisura do verniz", Range(0, 1)) = 0.95
         _BG_CoatStrength ("Força", Range(0, 1)) = 1
-        _BG_CoatMirror ("Espelhado (só no modo foto)", Range(0, 1)) = 0
+        _BG_CoatMirror ("Espelhado", Range(0, 1)) = 0
     }
     CGINCLUDE
     #include "UnityCG.cginc"

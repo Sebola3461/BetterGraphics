@@ -50,8 +50,7 @@ namespace BetterGraphics.Engine
             RestoreDeferredShader();
             _sky.Disable();
             ExtraBus.RestoreReflectionBalance();
-            Shader.SetGlobalFloat(ProbeCutId, 0f);
-            if (_outerGo != null) _outerGo.SetActive(false);
+            StopOuterProbe();
             if (_innerGo != null) _innerGo.SetActive(false);
             _outerRenderId = _innerRenderId = -1;
             _tier = ModuleTier.Off;
@@ -90,16 +89,17 @@ namespace BetterGraphics.Engine
             bool interiorZone = sky != null && sky.interiorMode;
             ExtraBus.ApplyReflectionBalance(interiorZone);
 
-            if (_tier >= ModuleTier.Medium || PhotoDetail)
-            {
-                UpdateOuterProbe(camera, interiorZone);
-                UpdateInnerProbe(camera, interiorZone);
-            }
-            else
-            {
-                if (_outerGo != null) _outerGo.SetActive(false);
-                if (_innerGo != null) _innerGo.SetActive(false);
-            }
+            bool probes = _tier >= ModuleTier.Medium || PhotoDetail;
+            if (probes || MirroredBus) UpdateOuterProbe(camera, interiorZone);
+            else StopOuterProbe();
+            if (probes) UpdateInnerProbe(camera, interiorZone);
+            else if (_innerGo != null) _innerGo.SetActive(false);
+        }
+
+        void StopOuterProbe()
+        {
+            Shader.SetGlobalFloat(ProbeCutId, 0f);
+            if (_outerGo != null) _outerGo.SetActive(false);
         }
 
         void ApplyDeferredShader()
@@ -138,6 +138,9 @@ namespace BetterGraphics.Engine
 
         // A lataria mexida no modo foto mostra o entorno de perto: pede a sonda mesmo no nível baixo, e com mais detalhe.
         internal bool PhotoDetail { get; set; }
+
+        // Sem a sonda do nível baixo, a lataria espelhada mostraria céu onde devia haver rua.
+        internal bool MirroredBus { get; set; }
 
         void UpdateOuterProbe(Camera camera, bool interiorZone)
         {

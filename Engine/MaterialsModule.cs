@@ -21,9 +21,12 @@ namespace BetterGraphics.Engine
         int _appliedTuning = -1;
         readonly Dictionary<IntPtr, bool> _vehicleRoots = new();
         readonly HashSet<IntPtr> _expandedRoots = new();
-        readonly PhotoPaintwork _photoPaintwork = new();
+        const float NewPartsIntervalS = 0.5f;
+        readonly BusPaintwork _busPaintwork = new();
         PhotoPaint _photoPaint;
-        (int Paint, int Coats) _appliedPhotoPaint;
+        (BusPaint Paint, int Bus)? _appliedPaint;
+        int _paintedCoats;
+        float _nextNewParts;
         ModuleTier _tier;
         // Peças de material de renderers vistos: uma chamada de desenho cada, sem contar o batching (teto da conta).
         int _drawSlots;
@@ -42,32 +45,48 @@ namespace BetterGraphics.Engine
         {
             set
             {
-                value?.Start(_tuning.CoatStrength, _tuning.CoatSmoothness);
+                value?.Start(PaintInGame);
                 _photoPaint = value;
-                ForgetPhotoPaint();
+                _appliedPaint = null;
             }
         }
 
+        BusPaint PaintInGame => new(_tuning.CoatStrength, _tuning.CoatSmoothness, _tuning.CoatMirror);
+
+        // Só é conferido com a foto aberta ou com a pintura do ônibus diferente da dos outros veículos.
         internal bool HasBusPaint { get; private set; }
 
-        void ForgetPhotoPaint()
+        internal bool HasMirroredBus => HasBusPaint && (_photoPaint?.Mirror ?? _tuning.CoatMirror) > 0f;
+
+        void ForgetBusPaint()
         {
-            _photoPaintwork.Remove();
-            _appliedPhotoPaint = default;
+            _busPaintwork.Remove();
+            _appliedPaint = null;
             HasBusPaint = false;
         }
 
-        // A varredura ainda pode achar peças com a foto aberta: elas entram na pintura escolhida.
-        void ApplyPhotoPaint()
+        void ApplyBusPaint()
         {
-            if (_photoPaint == null || Veiculo.Raiz == null) return;
-            var current = (_photoPaint.Version, _vehicles.CoatVersion);
-            if (current == _appliedPhotoPaint) return;
-            _appliedPhotoPaint = current;
+            if (Veiculo.Raiz == null) return;
+            var paint = _photoPaint?.Current ?? PaintInGame;
+            bool sameAsOthers = paint == PaintInGame with { Mirror = 0f };
+            if (sameAsOthers && _photoPaint == null)
+            {
+                if (_appliedPaint != null || HasBusPaint) ForgetBusPaint();
+                return;
+            }
+            if (_appliedPaint == (paint, Veiculo.Geracao) && !HasNewParts()) return;
+            _appliedPaint = (paint, Veiculo.Geracao);
+            _paintedCoats = _vehicles.CoatVersion;
+            _nextNewParts = Time.unscaledTime + NewPartsIntervalS;
             var parts = _vehicles.CoatedParts(Veiculo.Raiz);
             HasBusPaint = parts.Count > 0;
-            _photoPaintwork.Apply(_photoPaint, parts);
+            if (sameAsOthers) _busPaintwork.Remove();
+            else _busPaintwork.Apply(paint, parts);
         }
+
+        // A varredura segue achando peças, do ônibus e do trânsito: procurar as do ônibus a cada uma pesaria no quadro.
+        bool HasNewParts() => _paintedCoats != _vehicles.CoatVersion && Time.unscaledTime >= _nextNewParts;
 
         public string Id => ModuleIds.Materials;
         public IReadOnlyList<string> Effects => Owned;
@@ -108,7 +127,7 @@ namespace BetterGraphics.Engine
                 _vehicles.ApplyTuning();
             }
             _scan.Step(_tuning.ScanMs);
-            ApplyPhotoPaint();
+            ApplyBusPaint();
             _vehicles.Frame(VehicleBody.Contains(camera.transform.position));
             if (Time.unscaledTime < _nextPrune) return;
             _nextPrune = Time.unscaledTime + PruneIntervalS;
@@ -156,7 +175,7 @@ namespace BetterGraphics.Engine
         {
             _map.Restore();
             // Antes de o verniz sair: o bloco fica na posição dele na lista de materiais.
-            ForgetPhotoPaint();
+            ForgetBusPaint();
             _vehicles.Restore();
             _scan.Reset();
             _drawSlots = 0;

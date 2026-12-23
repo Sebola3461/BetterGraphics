@@ -7,6 +7,8 @@ namespace BetterGraphics.Core
     public static class TuningSections
     {
         public const string Other = "Outros";
+        // Fica à vista no painel, fora do Avançado.
+        public const string Paint = "Lataria do ônibus";
 
         public static readonly IReadOnlyList<(string Title, string[] Ids)> All = new (string, string[])[]
         {
@@ -21,7 +23,8 @@ namespace BetterGraphics.Core
             ("Noite", new[] { "NightAmbient", "MoonLight", "SkyMoonAngle", "SkyMoonGlow", "SkyCityGlow", "SaturationNight", "TemperatureNight", "CurveToeNight", "CurveToeNightCabin" }),
             ("Postes e faróis", new[] { "LampKelvin", "LampIntensity", "LampRange", "LampShadowStrength", "LampShadowDistance", "HeadlightIntensity", "HeadlightRange", "SignalIntensity", "DeferredPhysicalFalloff", "DeferredLampRadius" }),
             ("Sombras, AO e reflexos", new[] { "ShadowDistanceScale", "DeferredSunRadius", "AmbientOcclusion", "ScreenSpaceReflections", "ReflectionProbeIntensity", "ReflectionProbeInterval", "ReflectionStationaryInterval", "InteriorReflectionProbe" }),
-            ("Materiais e vidros", new[] { "MapGloss", "MapMetalGloss", "AsphaltDryGloss", "CoatSmoothness", "CoatStrength", "PaintBaseSmoothness", "GlassSideTransmission", "GlassFrontTransmission", "GlassInsideTransmission", "GlassInsideReflection", "GlassHorizonReflection", "MaterialScanMs" }),
+            (Paint, new[] { "CoatStrength", "CoatSmoothness", "CoatMirror" }),
+            ("Materiais e vidros", new[] { "MapGloss", "MapMetalGloss", "AsphaltDryGloss", "PaintBaseSmoothness", "GlassSideTransmission", "GlassFrontTransmission", "GlassInsideTransmission", "GlassInsideReflection", "GlassHorizonReflection", "MaterialScanMs" }),
             ("Cabine", new[] { "InteriorLightStrength", "InteriorBounce", "InteriorGlassTone", "InteriorCrevice", "CabinNightFill" }),
             ("Chuva", new[] { "RainGlobalWetness", "RainIntensity", "RainParticleDensity", "RainTerminalVelocity", "RainMotionBlurStretch", "RainDropVisibility", "RainWindshieldDrops", "RainBodyDrops" }),
         };

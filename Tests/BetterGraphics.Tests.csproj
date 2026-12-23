@@ -32,6 +32,7 @@
     <Compile Include="..\Core\PhotoCameraRig.cs" Link="Core\PhotoCameraRig.cs" />
     <Compile Include="..\Core\PhotoLook.cs" Link="Core\PhotoLook.cs" />
     <Compile Include="..\Core\PngWriter.cs" Link="Core\PngWriter.cs" />
+    <Compile Include="..\Core\BusPaint.cs" Link="Core\BusPaint.cs" />
     <Compile Include="..\Core\PhotoPaint.cs" Link="Core\PhotoPaint.cs" />
     <Compile Include="..\Core\SaloonShell.cs" Link="Core\SaloonShell.cs" />
     <Compile Include="..\Core\PhotoSize.cs" Link="Core\PhotoSize.cs" />

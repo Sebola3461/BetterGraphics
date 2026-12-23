@@ -53,6 +53,7 @@ namespace BetterGraphics.Engine
                 panel.Chave(QualityPresets.DisplayName(option), () => settings.Preset.Value == option,
                     v => { if (v) settings.Preset.Value = option; });
             }
+            AddPaint(panel, settings);
             var profiles = mod.Profiles;
             panel.Secao("Perfil")
                 .Valor("Em uso", () => profiles.ActiveLabel)
@@ -68,15 +69,27 @@ namespace BetterGraphics.Engine
                 .Texto(() => profiles.Message);
             panel.SecaoRecolhivel("Avançado", () => _advancedOpen, v => _advancedOpen = v);
             AddSection(panel, "Módulos", s => s.AdvancedEntries, settings, (p, e) => p.Preferencia(e));
-            var titles = TuningSections.All.Select(section => section.Title).Append(TuningSections.Other);
+            var titles = TuningSections.All.Select(section => section.Title).Where(title => title != TuningSections.Paint).Append(TuningSections.Other);
             foreach (var title in titles)
             {
-                var entries = settings.TuningEntries.Where(t => TuningSections.Of(t.Entry.Identifier) == title).ToList();
+                var entries = EntriesOf(settings, title);
                 if (entries.Count == 0) continue;
                 AddSection(panel, title, _ => entries, settings, (p, t) => p.Preferencia(t.Entry, t.Min, t.Max, t.Step));
             }
             Panel = panel.FimSe();
         }
+
+        static void AddPaint(Painel panel, Settings settings)
+        {
+            var entries = EntriesOf(settings, TuningSections.Paint);
+            panel.Secao(TuningSections.Paint);
+            foreach (var tuning in entries) panel.Preferencia(tuning.Entry, tuning.Min, tuning.Max, tuning.Step);
+            panel.Texto(() => "Espelhado aumenta o reflexo, só no seu ônibus, e o polimento deixa ele nítido. Não vale para os ônibus da Fase Extra, que trazem a pintura própria.")
+                .Botoes(("Voltar à pintura padrão", () => entries.ForEach(tuning => tuning.Entry.ResetToDefault())));
+        }
+
+        static List<Settings.TuningEntry> EntriesOf(Settings settings, string section) =>
+            settings.TuningEntries.Where(tuning => TuningSections.Of(tuning.Entry.Identifier) == section).ToList();
 
         // Blocos Se não se aninham: cada seção aparece com o Avançado aberto, e os ajustes dela com a seção aberta também.
         static void AddSection<T>(Painel panel, string title, Func<Settings, IEnumerable<T>> entries, Settings settings, Action<Painel, T> add)

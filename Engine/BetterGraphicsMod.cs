@@ -127,6 +127,7 @@ namespace BetterGraphics.Engine
             }
             Host.SetEnabled(Settings.Enabled.Value);
             Host.Dispatch(_watcher.Update(GameStateSource.Read()));
+            Reflections.MirroredBus = Materials.HasMirroredBus;
             Host.Tick();
         }
 

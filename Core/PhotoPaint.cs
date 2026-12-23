@@ -2,40 +2,22 @@ using System;
 
 namespace BetterGraphics.Core
 {
-    // Lataria do ônibus na foto. Parte dos valores que o BetterGraphics já usa, para nada mudar até o jogador mexer.
+    // Lataria do ônibus na foto. Parte da que o jogador já vê no jogo, para nada mudar até ele mexer.
     public sealed class PhotoPaint
     {
-        float _defaultCoat, _defaultPolish, _coat, _polish, _mirror;
+        BusPaint _inGame;
 
-        public int Version { get; private set; }
-        public bool Changed => _coat != _defaultCoat || _polish != _defaultPolish || _mirror != 0f;
+        public BusPaint Current { get; private set; }
+        public bool Changed => Current != _inGame;
 
-        public float Coat { get => _coat; set => Set(ref _coat, value); }
-        public float Polish { get => _polish; set => Set(ref _polish, value); }
-        // Zero é o verniz de verdade, que visto de frente quase não reflete.
-        public float Mirror { get => _mirror; set => Set(ref _mirror, value); }
+        public float Coat { get => Current.Coat; set => Current = Current with { Coat = Clamp(value) }; }
+        public float Polish { get => Current.Polish; set => Current = Current with { Polish = Clamp(value) }; }
+        public float Mirror { get => Current.Mirror; set => Current = Current with { Mirror = Clamp(value) }; }
 
-        public void Start(float coat, float polish)
-        {
-            _defaultCoat = coat;
-            _defaultPolish = polish;
-            Reset();
-        }
+        public void Start(BusPaint inGame) => Current = _inGame = inGame;
 
-        public void Reset()
-        {
-            _coat = _defaultCoat;
-            _polish = _defaultPolish;
-            _mirror = 0f;
-            Version++;
-        }
+        public void Reset() => Current = _inGame;
 
-        void Set(ref float field, float value)
-        {
-            value = Math.Clamp(value, 0f, 1f);
-            if (value == field) return;
-            field = value;
-            Version++;
-        }
+        static float Clamp(float value) => Math.Clamp(value, 0f, 1f);
     }
 }

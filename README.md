@@ -26,6 +26,18 @@ arquivo em `UserData/BetterGraphics/Perfis/<nome>.cfg`; para passar um perfil a 
   fechar o jogo.
 - Quem já usava a 3.0 ganha, na primeira abertura, o perfil **Meu ajuste** com os valores que tinha, já como padrão.
 
+## Lataria do ônibus
+
+A seção **Lataria do ônibus** do painel **Gráficos** muda o reflexo da pintura durante o jogo, e os valores ficam no
+perfil:
+
+- **Verniz** e **Polimento** são o brilho normal da pintura e a nitidez dele. Valem para todo veículo que o BetterGraphics
+  enverniza.
+- **Espelhado** aumenta o reflexo além do de uma pintura de verdade, só no seu ônibus.
+
+Não vale para os ônibus da Fase Extra, que trazem a pintura própria, nem com os materiais no nível baixo. O detalhe do reflexo
+segue a qualidade escolhida.
+
 ## Teclas
 
 | Tecla | Ação |
@@ -48,7 +60,7 @@ Tudo se ajusta no painel que abre à direita, em seis abas:
 - **Cor:** oito filtros com força ajustável, exposição, contraste, saturação, temperatura e matiz.
 - **Efeitos:** desfoque do fundo, brilho das luzes, bordas escuras e granulado. O foco começa na parte mais próxima do
   ônibus.
-- **Lataria:** verniz, polimento e espelhado, só no seu ônibus. Espelhado aumenta o reflexo além do de uma pintura de verdade.
+- **Lataria:** verniz, polimento e espelhado, só no seu ônibus. Começa com a pintura que você usa no jogo.
   Pega as peças que o BetterGraphics enverniza; se o modelo marca a sanfona como lataria, ela espelha junto. Não vale para
   ônibus da Fase Extra nem com os materiais no nível baixo.
 - **Céu:** hora do dia e clima. Só com o jogo congelado, porque em sala eles são os mesmos para todos.

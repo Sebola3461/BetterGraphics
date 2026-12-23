@@ -7,7 +7,7 @@ namespace BetterGraphics.Engine
     // asfalto, vidro) e contra as fotos (cor do ônibus, janela lateral).
     internal sealed class MaterialsTuning
     {
-        readonly MelonPreferences_Entry<float> _mapGloss, _metalGloss, _asphaltGloss, _coatSmoothness, _coatStrength;
+        readonly MelonPreferences_Entry<float> _mapGloss, _metalGloss, _asphaltGloss, _coatStrength, _coatSmoothness, _coatMirror;
         readonly MelonPreferences_Entry<float> _paintBase, _glassSide, _glassFront, _glassInside, _glassInsideReflect, _glassHorizon, _scanMs;
 
         internal MaterialsTuning(Settings s)
@@ -15,8 +15,9 @@ namespace BetterGraphics.Engine
             _mapGloss = s.Tune("MapGloss", 0.01f, "Lisura do mapa", "Concreto, reboco e parede do mapa (mais baixo = mais fosco)", 0f, 1f, 0.01f);
             _metalGloss = s.Tune("MapMetalGloss", 0.55f, "Lisura do metal do mapa", "Peças cujo nome diz metal (inox, aço, alumínio)", 0f, 1f, 0.01f);
             _asphaltGloss = s.Tune("AsphaltDryGloss", 0.26f, "Brilho do asfalto seco", "Asfalto e calçada secos (fosco no seco; na chuva o molhado sobe sozinho)", 0f, 1f, 0.01f);
-            _coatSmoothness = s.Tune("CoatSmoothness", 0.90f, "Lisura do verniz", "1 = espelho; verniz novo ~0,92, gasto ~0,8", 0f, 1f, 0.01f);
-            _coatStrength = s.Tune("CoatStrength", 0.50f, "Força do verniz", "0 = tinta sem verniz", 0f, 1f, 0.01f);
+            _coatStrength = s.Tune("CoatStrength", 0.50f, "Verniz", "0 = tinta sem verniz", 0f, 1f, 0.01f);
+            _coatSmoothness = s.Tune("CoatSmoothness", 0.90f, "Polimento", "Nitidez do reflexo; verniz novo ~0,92, gasto ~0,8", 0f, 1f, 0.01f);
+            _coatMirror = s.Tune("CoatMirror", 0f, "Espelhado", "Só no ônibus do jogador; 0 = reflexo de um verniz de verdade", 0f, 1f, 0.01f);
             _paintBase = s.Tune("PaintBaseSmoothness", 0.30f, "Lisura da tinta", "Tinta embaixo do verniz", 0f, 1f, 0.01f);
             _glassSide = s.Tune("GlassSideTransmission", 0.9f, "Janelas laterais", "Luz que atravessa o fumê das janelas (1 = vidro incolor). O vidro nunca fica mais escuro que o do jogo abaixo da meta da foto (lum 45)", 0f, 1f, 0.01f);
             _glassFront = s.Tune("GlassFrontTransmission", 0.85f, "Para-brisa", "Luz que atravessa o para-brisa e os vidros de frente e trás", 0f, 1f, 0.01f);
@@ -31,6 +32,7 @@ namespace BetterGraphics.Engine
         internal float AsphaltGloss => Math.Clamp(_asphaltGloss.Value, 0f, 1f);
         internal float CoatSmoothness => Math.Clamp(_coatSmoothness.Value, 0f, 1f);
         internal float CoatStrength => Math.Clamp(_coatStrength.Value, 0f, 1f);
+        internal float CoatMirror => Math.Clamp(_coatMirror.Value, 0f, 1f);
         internal float PaintBase => Math.Clamp(_paintBase.Value, 0f, 1f);
         internal float GlassSide => Math.Clamp(_glassSide.Value, 0f, 1f);
         internal float GlassFront => Math.Clamp(_glassFront.Value, 0f, 1f);

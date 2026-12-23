@@ -8,7 +8,7 @@ namespace BetterGraphics.Tests
         static PhotoPaint Paint()
         {
             var paint = new PhotoPaint();
-            paint.Start(coat: 0.5f, polish: 0.9f);
+            paint.Start(new BusPaint(Coat: 0.5f, Polish: 0.9f, Mirror: 0.3f));
             return paint;
         }
 
@@ -19,7 +19,7 @@ namespace BetterGraphics.Tests
             Assert.False(paint.Changed);
             Assert.Equal(0.5f, paint.Coat);
             Assert.Equal(0.9f, paint.Polish);
-            Assert.Equal(0f, paint.Mirror);
+            Assert.Equal(0.3f, paint.Mirror);
         }
 
         [Fact]
@@ -32,6 +32,7 @@ namespace BetterGraphics.Tests
             Assert.True(paint.Changed);
             paint.Reset();
             Assert.False(paint.Changed);
+            Assert.Equal(new BusPaint(0.5f, 0.9f, 0.3f), paint.Current);
         }
 
         [Fact]
@@ -47,16 +48,23 @@ namespace BetterGraphics.Tests
         }
 
         [Fact]
-        public void Values_stay_in_range_and_repeated_ones_are_not_a_change()
+        public void Values_stay_in_range()
         {
             var paint = Paint();
             paint.Coat = 3f;
             paint.Polish = -2f;
             paint.Mirror = -1f;
             Assert.Equal((1f, 0f, 0f), (paint.Coat, paint.Polish, paint.Mirror));
-            int version = paint.Version;
-            paint.Coat = 1f;
-            Assert.Equal(version, paint.Version);
+        }
+
+        [Fact]
+        public void Moving_a_slider_back_is_not_a_change()
+        {
+            var paint = Paint();
+            paint.Mirror = 0f;
+            Assert.True(paint.Changed);
+            paint.Mirror = 0.3f;
+            Assert.False(paint.Changed);
         }
     }
 }

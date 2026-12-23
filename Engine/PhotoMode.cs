@@ -103,7 +103,7 @@ namespace BetterGraphics.Engine
             Hold();
             _controls.Apply(_rig);
             if (_controls.Clicked.HasValue) Click(_controls.Clicked.Value);
-            _mod.Reflections.PhotoDetail = _paint.Changed && _mod.Materials.HasBusPaint;
+            _mod.Reflections.PhotoDetail = (_paint.Changed || _paint.Mirror > 0f) && _mod.Materials.HasBusPaint;
             ShowOverlays();
         }
 
