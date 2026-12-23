@@ -8,11 +8,13 @@ namespace BetterGraphics.Engine
     internal sealed class PhotoControls
     {
         const int TurnButton = 0, PanButton = 1, NoButton = -1;
+        const float ClickToleranceInScreenHeights = 0.006f;
 
         readonly Atalho _toggle;
         int _dragButton = NoButton;
         Vector3 _lastCursor;
         bool _typedLastFrame;
+        float _dragged;
 
         internal PhotoControls(System.Action toggle) =>
             _toggle = Atalhos.Registrar(Settings.MainCategory, "Foto", "Modo foto", "Ctrl+Alt+F12", toggle, "Abre e fecha o modo foto");
@@ -26,10 +28,14 @@ namespace BetterGraphics.Engine
             return !blocked && (Teclado.TeclaDesceu(KeyCode.Escape) || TogglePressed(_toggle.Combinacao));
         }
 
+        // Ponto da tela em que o jogador clicou sem arrastar, neste quadro.
+        internal Vector2? Clicked { get; private set; }
+
         internal void Release() => _dragButton = NoButton;
 
         internal void Apply(PhotoCameraRig rig)
         {
+            Clicked = null;
             // O Windows entrega a roda à janela sob o cursor, mesmo com outra em foco.
             if (!Application.isFocused)
             {
@@ -48,16 +54,25 @@ namespace BetterGraphics.Engine
             if (_dragButton == NoButton)
             {
                 int pressed = Input.GetMouseButtonDown(TurnButton) ? TurnButton : Input.GetMouseButtonDown(PanButton) ? PanButton : NoButton;
-                if (pressed != NoButton && !PhotoPointer.OverInterface(cursor)) _dragButton = pressed;
+                if (pressed != NoButton && !PhotoPointer.OverInterface(cursor))
+                {
+                    _dragButton = pressed;
+                    _dragged = 0f;
+                }
             }
             else if (Input.GetMouseButton(_dragButton))
             {
                 var moved = (cursor - _lastCursor) / Screen.height;
                 var drag = new System.Numerics.Vector2(moved.x, moved.y);
+                _dragged += drag.Length();
                 if (_dragButton == TurnButton) rig.Turn(drag);
                 else rig.Pan(drag);
             }
-            else Release();
+            else
+            {
+                if (_dragButton == TurnButton && _dragged < ClickToleranceInScreenHeights) Clicked = cursor;
+                Release();
+            }
             _lastCursor = cursor;
         }
 

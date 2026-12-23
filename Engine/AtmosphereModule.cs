@@ -110,8 +110,8 @@ namespace BetterGraphics.Engine
             if (Time.frameCount != _coverFrame)
             {
                 _coverFrame = Time.frameCount;
-                _rainFade.Update(Clima.Chovendo ? 1f : 0f, Time.unscaledDeltaTime);
-                _cover = Approach(_cover, CoverTarget(sky), Time.unscaledDeltaTime, CoverTimeConstantS);
+                _rainFade.Update(Clima.Chovendo ? 1f : 0f, SceneClock.RealStep);
+                _cover = Approach(_cover, CoverTarget(sky), SceneClock.RealStep, CoverTimeConstantS);
             }
             // Céu fechado (chuva): o céu físico, validado na 2.0 só para céu aberto, saía preto e sem névoa, e o nublado
             // branco do Enviro fica mais perto do FH6. Céu, névoa, sol e ambiente voltam a ele; a chuva é da E7.

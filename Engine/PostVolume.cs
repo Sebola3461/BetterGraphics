@@ -17,12 +17,17 @@ namespace BetterGraphics.Engine
         readonly Bloom _bloom;
         readonly AmbientOcclusion _ao;
         readonly ScreenSpaceReflections _ssr;
+        readonly Grain _grain;
+        readonly Vignette _vignette;
+        readonly DepthOfField _depthOfField;
+        float _blur;
 
         internal PostProcessVolume Volume { get; }
 
         PostVolume(GameObject gameObject, PostProcessVolume volume, AutoExposure exposure, ColorGrading grading, Bloom bloom,
-            AmbientOcclusion ao, ScreenSpaceReflections ssr)
+            AmbientOcclusion ao, ScreenSpaceReflections ssr, Grain grain, Vignette vignette, DepthOfField depthOfField)
         {
+            _grain = grain; _vignette = vignette; _depthOfField = depthOfField;
             _object = gameObject; Volume = volume; _exposure = exposure; _grading = grading; _bloom = bloom; _ao = ao; _ssr = ssr;
         }
 
@@ -39,16 +44,19 @@ namespace BetterGraphics.Engine
             var ao = Add<AmbientOcclusion>(profile);
             var ssr = Add<ScreenSpaceReflections>(profile);
             PostParameters.Enable(Add<MotionBlur>(profile), false);
-            PostParameters.Enable(Add<Grain>(profile), false);
+            var grain = Add<Grain>(profile);
+            PostParameters.Enable(grain, false);
             PostParameters.Enable(Add<ChromaticAberration>(profile), false);
-            PostParameters.Enable(Add<Vignette>(profile), false);
-            PostParameters.Enable(Add<DepthOfField>(profile), false);
+            var vignette = Add<Vignette>(profile);
+            PostParameters.Enable(vignette, false);
+            var depthOfField = Add<DepthOfField>(profile);
+            PostParameters.Enable(depthOfField, false);
             var volume = gameObject.AddComponent<PostProcessVolume>();
             volume.isGlobal = true;
             volume.priority = Priority;
             volume.weight = 1f;
             volume.sharedProfile = profile;
-            return new PostVolume(gameObject, volume, exposure, grading, bloom, ao, ssr);
+            return new PostVolume(gameObject, volume, exposure, grading, bloom, ao, ssr, grain, vignette, depthOfField);
         }
 
         static T Add<T>(PostProcessProfile profile) where T : PostProcessEffectSettings =>
@@ -128,6 +136,35 @@ namespace BetterGraphics.Engine
                 PostParameters.Set(_ssr.vignette, 0.5f);
                 PostParameters.Set(_ssr.thickness, 2f);
             }
+        }
+
+        // O bloom da foto se soma ao do perfil, já posto pelo Configure.
+        internal void SetPhotoEffects(PhotoLook look, ModuleTier tier, PostTuning tuning)
+        {
+            float bloom = (tier >= ModuleTier.Medium ? tuning.Bloom : 0f) + (look?.Bloom ?? 0f);
+            PostParameters.Enable(_bloom, bloom > 0f);
+            PostParameters.Set(_bloom.intensity, bloom);
+            float vignette = look?.Vignette ?? 0f;
+            PostParameters.Enable(_vignette, vignette > 0f);
+            PostParameters.Set(_vignette.intensity, vignette * 0.6f);
+            PostParameters.Set(_vignette.smoothness, 0.45f);
+            PostParameters.Set(_vignette.color, Color.black);
+            float grain = look?.Grain ?? 0f;
+            PostParameters.Enable(_grain, grain > 0f);
+            PostParameters.Set(_grain.intensity, grain);
+            PostParameters.Set(_grain.size, 1.2f);
+            PostParameters.Set(_grain.colored, false);
+            _blur = look?.Blur ?? 0f;
+            PostParameters.Enable(_depthOfField, _blur > 0f);
+            PostParameters.Set(_depthOfField.kernelSize, KernelSize.VeryLarge);
+            PostParameters.Set(_depthOfField.focalLength, PhotoLens.FocalLengthMm);
+        }
+
+        internal void SetFocus(float distance)
+        {
+            if (_blur <= 0f) return;
+            PostParameters.Set(_depthOfField.focusDistance, distance);
+            PostParameters.Set(_depthOfField.aperture, PhotoLens.Aperture(_blur, distance));
         }
 
         // A adaptação progressiva anda com o deltaTime do jogo: com o tempo congelado a exposição ficaria presa no valor da

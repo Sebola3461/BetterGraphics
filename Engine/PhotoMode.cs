@@ -19,6 +19,9 @@ namespace BetterGraphics.Engine
         readonly PhotoControls _controls;
         readonly PhotoCameraRig _rig = new();
         readonly PhotoPanel _panel;
+        readonly PhotoLook _look = new();
+        readonly PhotoFocus _focus = new();
+        readonly PhotoSky _sky = new();
 
         PhotoRestorePoint _before;
         bool _requested, _startedInRoom;
@@ -29,7 +32,7 @@ namespace BetterGraphics.Engine
         PhotoMode(BetterGraphicsMod mod)
         {
             _mod = mod;
-            _panel = new PhotoPanel(_rig, () => _before?.Frozen == true, Reframe);
+            _panel = new PhotoPanel(_rig, _look, _focus, _sky, () => _before?.Frozen == true, () => mod.Post.Enabled, Reframe);
             _controls = new PhotoControls(Toggle);
         }
 
@@ -77,6 +80,7 @@ namespace BetterGraphics.Engine
 
         internal void Update()
         {
+            _sky.Update();
             if (!Active)
             {
                 if (_requested || (Time.unscaledTime < _requestExpires && !Mouse.Solto)) TryBegin();
@@ -87,6 +91,7 @@ namespace BetterGraphics.Engine
             if (end != PhotoEnd.None) { End(end); return; }
             Hold();
             _controls.Apply(_rig);
+            if (_controls.Clicked.HasValue && _look.Blur > 0f) _focus.Pick(_before.Camera, _controls.Clicked.Value, VehicleBody.Center());
         }
 
         // No LateUpdate, depois dos scripts do jogo.
@@ -101,6 +106,7 @@ namespace BetterGraphics.Engine
             transform.rotation = Quaternion.Euler(_rig.Pitch, _rig.Yaw, _rig.Roll);
             _lastHeight = _rig.Offset.Y;
             _before.Camera.fieldOfView = _rig.FieldOfView;
+            if (_look.Blur > 0f) _mod.Post.SetFocus(_focus.Distance(_before.Camera, center));
             // O jogo regrava o plano de corte a cada quadro.
             if (_before.Camera.nearClipPlane != NearClip) _before.Camera.nearClipPlane = NearClip;
         }
@@ -162,6 +168,10 @@ namespace BetterGraphics.Engine
             Frame(new System.Numerics.Vector3(offset.x, offset.y, offset.z), angles, camera.fieldOfView);
             _lastHeight = _rig.Offset.Y;
             if (PhotoSessionRules.FreezesTime(_startedInRoom)) _mod.Post.InstantExposure = true;
+            _look.ResetColor();
+            _look.ResetEffects();
+            _focus.FollowBus();
+            _mod.Post.Photo = _look;
             Hold();
             _controls.Release();
             _panel.Open();
@@ -203,8 +213,12 @@ namespace BetterGraphics.Engine
             if (!Active) return;
             var before = _before;
             _before = null;
+            // Antes do tempo voltar a andar, para o jogo não rodar nem um quadro na hora da foto.
+            try { _sky.Restore(); }
+            catch (Exception error) { ModLog.Warn("Modo foto: a hora e o clima do jogo não voltaram: " + error.Message); }
             before.RestoreTime();
             _panel.Close();
+            _mod.Post.Photo = null;
             _mod.Post.InstantExposure = false;
             Vista.Assumir(Owner, false);
             try
@@ -282,6 +296,30 @@ namespace BetterGraphics.Engine
                 case "girar": _rig.Turn(new(command.Float(1), command.Float(2))); break;
                 case "mover": _rig.Pan(new(command.Float(1), command.Float(2))); break;
                 case "aproximar": _rig.Dolly(command.Float(1)); break;
+                case "aba": _panel.Tab = command.Int(1); break;
+                case "filtro":
+                    _look.Filter = PhotoFilter.All[command.Int(1)];
+                    _look.FilterStrength = command.FloatOr(2, 1f);
+                    break;
+                case "cor":
+                    _look.Exposure = command.Float(1);
+                    _look.Contrast = command.Float(2);
+                    _look.Saturation = command.Float(3);
+                    _look.Temperature = command.Float(4);
+                    _look.Tint = command.Float(5);
+                    break;
+                case "efeitos":
+                    _look.Blur = command.Float(1);
+                    _look.Vignette = command.Float(2);
+                    _look.Grain = command.Float(3);
+                    _look.Bloom = command.Float(4);
+                    break;
+                case "foco":
+                    if (Active) _focus.Pick(_before.Camera, new Vector2(command.Float(1), command.Float(2)), VehicleBody.Center());
+                    break;
+                case "hora": if (_before?.Frozen == true) _sky.Hour = command.Float(1); break;
+                case "relogio": EnviroSun.Sky.GameTime.ProgressTime = (EnviroTime.TimeProgressMode)command.Int(1); break;
+                case "clima": if (_before?.Frozen == true) _sky.SetWeather(command.Rest(1)); break;
                 case "sobre": return "foto: interface sob o cursor " + PhotoPointer.OverInterface(new Vector2(command.Float(1), command.Float(2)));
                 case "lente":
                     _rig.FieldOfView = command.Float(1);
@@ -296,7 +334,8 @@ namespace BetterGraphics.Engine
             var camera = Vista.Camera;
             string view = camera == null ? "sem câmera" : FormattableString.Invariant($"{camera.transform.position} fov {camera.fieldOfView:0.0} near {camera.nearClipPlane:0.00}");
             return FormattableString.Invariant($"foto: ativa {Active}, painel {_panel.IsOpen}, foco {Application.isFocused}, sala {Sessao.EmSala}, tempo {Time.timeScale:0.00}, pausado {Sessao.Pausado}, vista {Vista.Modo}, ")
-                + FormattableString.Invariant($"{_rig.Mode} yaw {_rig.Yaw:0.0} pitch {_rig.Pitch:0.0} roll {_rig.Roll:0.0} dist {_rig.Distance:0.0}, câmera {view}");
+                + FormattableString.Invariant($"{_rig.Mode} yaw {_rig.Yaw:0.0} pitch {_rig.Pitch:0.0} roll {_rig.Roll:0.0} dist {_rig.Distance:0.0}, câmera {view}, ")
+                + FormattableString.Invariant($"foco {(Active ? _focus.Distance(camera, VehicleBody.Center()) : 0f):0.0}, céu {_sky.Hour:0.00} {_sky.Weather} {_sky.Describe()} molhado {EnviroSun.Sky?.Weather?.curWetness ?? 0f:0.00} chove {MepMobileControls.TahChovendo}");
         }
     }
 }

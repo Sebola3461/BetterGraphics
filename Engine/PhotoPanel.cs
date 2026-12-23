@@ -10,21 +10,43 @@ namespace BetterGraphics.Engine
     {
         internal const string Title = "Modo foto";
         const string Meters = "0.0' m'", Degrees = "0'°'";
+        const string Percent = "0%", Signed = "+0;-0;0", Stops = "+0.0;-0.0;0.0";
         const float FreeLowest = -3f, FreeHighest = 40f;
 
+        const int CameraTab = 0, ColorTab = 1, EffectsTab = 2, SkyTab = 3;
+
         readonly PhotoCameraRig _rig;
+        readonly PhotoLook _look;
+        readonly PhotoFocus _focus;
+        readonly PhotoSky _sky;
+        readonly Func<bool> _frozen, _developsImage;
         readonly Painel _panel;
 
-        internal PhotoPanel(PhotoCameraRig rig, Func<bool> frozen, Action reframe)
+        internal PhotoPanel(PhotoCameraRig rig, PhotoLook look, PhotoFocus focus, PhotoSky sky, Func<bool> frozen, Func<bool> developsImage, Action reframe)
         {
-            _rig = rig;
-            Func<bool> orbiting = () => _rig.Mode == PhotoCameraMode.Orbit, flying = () => _rig.Mode == PhotoCameraMode.Free;
+            _rig = rig; _look = look; _focus = focus; _sky = sky; _frozen = frozen; _developsImage = developsImage;
             _panel = Paineis.Criar(Settings.MainCategory, "Foto", Title);
             _panel.Direita = true;
             _panel.Alerta(() => "Arraste na imagem para girar e com o botão direito para deslocar. A roda aproxima.", () => NivelAlerta.Info,
                     () => frozen() ? "Jogo congelado" : "Em sala, o jogo continua")
+                .Abas(() => Tab, index => Tab = index, () => "Câmera", () => "Cor", () => "Efeitos", () => "Céu");
+            AddCamera(reframe);
+            _panel.Se(() => (Tab == ColorTab || Tab == EffectsTab) && !_developsImage())
+                .Texto(() => "O pós-processamento do BetterGraphics está desligado: cor e efeitos não aparecem na foto.");
+            AddColor();
+            AddEffects();
+            AddSky();
+            _panel.FimSe().BotaoAcao("Sair do modo foto", Close, destaque: true);
+        }
+
+        internal int Tab { get; set; }
+
+        void AddCamera(Action reframe)
+        {
+            Func<bool> camera = () => Tab == CameraTab;
+            Func<bool> orbiting = () => Tab == CameraTab && _rig.Mode == PhotoCameraMode.Orbit, flying = () => Tab == CameraTab && _rig.Mode == PhotoCameraMode.Free;
+            _panel.Se(camera)
                 .Abas(() => (int)_rig.Mode, index => _rig.SwitchTo((PhotoCameraMode)index), () => "Em volta do ônibus", () => "Câmera livre")
-                .Secao("Câmera")
                 .Faixa("Girar", () => Mathf.DeltaAngle(BusHeading, _rig.Yaw), v => _rig.Yaw = BusHeading + v, -180f, 180f, 1f, Degrees)
                 .Se(orbiting)
                 .Faixa("Ver de cima", () => _rig.Pitch, v => _rig.Pitch = v, PhotoCameraRig.MinOrbitPitch, PhotoCameraRig.MaxOrbitPitch, 1f, Degrees)
@@ -35,13 +57,48 @@ namespace BetterGraphics.Engine
                 .Faixa("Olhar para baixo", () => _rig.Pitch, v => _rig.Pitch = v, -PhotoCameraRig.MaxFreePitch, PhotoCameraRig.MaxFreePitch, 1f, Degrees)
                 .Secao("Posição");
             AddPosition(PhotoCameraRig.MaxFreeDistance, FreeLowest, FreeHighest);
-            _panel.FimSe()
+            _panel.Se(() => Tab == CameraTab)
                 .Secao("Lente")
                 .Faixa("Campo de visão", () => _rig.FieldOfView, v => _rig.FieldOfView = v, PhotoCameraRig.MinFieldOfView, PhotoCameraRig.MaxFieldOfView, 1f, Degrees)
                 .Faixa("Inclinação", () => _rig.Roll, v => _rig.Roll = v, -PhotoCameraRig.MaxRoll, PhotoCameraRig.MaxRoll, 1f, Degrees)
-                .Botoes(("Nivelar", () => _rig.Roll = 0f), ("Enquadrar de novo", reframe))
-                .BotaoAcao("Sair do modo foto", Close, destaque: true);
+                .Botoes(("Nivelar", () => _rig.Roll = 0f), ("Enquadrar de novo", reframe));
         }
+
+        void AddColor() => _panel.Se(() => Tab == ColorTab)
+            .Secao("Filtro")
+            .Lista(() => PhotoFilter.All, filter => filter.Name, filter => _look.Filter = filter, filter => filter == _look.Filter, altura: 0f, compacta: true)
+            .Faixa("Força do filtro", () => _look.FilterStrength, v => _look.FilterStrength = v, 0f, 1f, 0.01f, Percent)
+            .Secao("Luz e cor")
+            .Faixa("Exposição", () => _look.Exposure, v => _look.Exposure = v, -PhotoLook.MaxExposure, PhotoLook.MaxExposure, 0.1f, Stops)
+            .Faixa("Contraste", () => _look.Contrast, v => _look.Contrast = v, -PhotoLook.MaxColor, PhotoLook.MaxColor, 1f, Signed)
+            .Faixa("Saturação", () => _look.Saturation, v => _look.Saturation = v, -PhotoLook.MaxColor, PhotoLook.MaxColor, 1f, Signed)
+            .Faixa("Frio ou quente", () => _look.Temperature, v => _look.Temperature = v, -PhotoLook.MaxColor, PhotoLook.MaxColor, 1f, Signed)
+            .Faixa("Verde ou rosa", () => _look.Tint, v => _look.Tint = v, -PhotoLook.MaxColor, PhotoLook.MaxColor, 1f, Signed)
+            .Botoes(("Voltar às cores do jogo", _look.ResetColor));
+
+        void AddEffects() => _panel.Se(() => Tab == EffectsTab)
+            .Secao("Desfoque")
+            .Faixa("Desfoque do fundo", () => _look.Blur, v => _look.Blur = v, 0f, 1f, 0.01f, Percent)
+            .Valor("Foco", () => _focus.OnBus ? "no ônibus" : "no ponto clicado")
+            .Texto(() => "Com o desfoque ligado, clique na imagem para escolher o que fica nítido.")
+            .Botoes(("Focar no ônibus", _focus.FollowBus))
+            .Secao("Acabamento")
+            .Faixa("Brilho das luzes", () => _look.Bloom, v => _look.Bloom = v, 0f, 1f, 0.01f, Percent)
+            .Faixa("Bordas escuras", () => _look.Vignette, v => _look.Vignette = v, 0f, 1f, 0.01f, Percent)
+            .Faixa("Granulado", () => _look.Grain, v => _look.Grain = v, 0f, 1f, 0.01f, Percent)
+            .Botoes(("Tirar todos os efeitos", _look.ResetEffects));
+
+        void AddSky() => _panel.Se(() => Tab == SkyTab && !_frozen())
+            .Texto(() => "Em sala, a hora e o clima são os mesmos para todos e não mudam na foto.")
+            .Se(() => Tab == SkyTab && _frozen() && !PhotoSky.Available)
+            .Texto(() => "Esta partida usa o céu simples do jogo, que não tem hora nem clima para mudar.")
+            .Se(() => Tab == SkyTab && _frozen() && PhotoSky.Available)
+            .Secao("Hora")
+            .Valor("Relógio", () => TimeSpan.FromHours(_sky.Hour).ToString(@"hh\:mm"))
+            .Faixa("Hora do dia", () => _sky.Hour, v => _sky.Hour = v, 0f, 23.75f, 0.25f, "0' h'")
+            .Secao("Clima")
+            .Lista(() => _sky.Weathers, PhotoSky.DisplayName, _sky.SetWeather, preset => preset == _sky.Weather, altura: 0f, compacta: true)
+            .Botoes(("Voltar à hora e ao clima do jogo", _sky.Restore));
 
         internal bool IsOpen => _panel.Aberto;
         internal void Open() => _panel.Abrir();

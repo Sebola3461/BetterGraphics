@@ -34,6 +34,8 @@ namespace BetterGraphics.Engine
         internal static void Set(ScreenSpaceReflectionPresetParameter p, ScreenSpaceReflectionPreset v) { p.overrideState = true; Write(p, (int)v); }
         internal static void Set(ScreenSpaceReflectionResolutionParameter p, ScreenSpaceReflectionResolution v) { p.overrideState = true; Write(p, (int)v); }
 
+        internal static void Set(KernelSizeParameter p, KernelSize v) { p.overrideState = true; Write(p, (int)v); }
+
         // Referência a objeto: o campo guarda o ponteiro IL2CPP. O jogo roda o GC incremental, que só enxerga a escrita
         // pela barreira; quem chama mantém a textura viva (gchandle) mesmo assim.
         internal static void Set(TextureParameter p, Texture v)

@@ -35,6 +35,23 @@ namespace BetterGraphics.Engine
             return _box.Contains(bus.InverseTransformPoint(world));
         }
 
+        internal static Vector3 ClosestPoint(Vector3 world)
+        {
+            var bus = Veiculo.Raiz;
+            if (bus == null) return world;
+            Measure(bus);
+            return bus.TransformPoint(_box.ClosestPoint(bus.InverseTransformPoint(world)));
+        }
+
+        internal static Vector3? Hit(Ray world)
+        {
+            var bus = Veiculo.Raiz;
+            if (bus == null) return null;
+            Measure(bus);
+            var local = new Ray(bus.InverseTransformPoint(world.origin), bus.InverseTransformDirection(world.direction));
+            return _box.IntersectRay(local, out float distance) ? bus.TransformPoint(local.GetPoint(distance)) : null;
+        }
+
         internal static Bounds LocalBounds()
         {
             var bus = Veiculo.Raiz;

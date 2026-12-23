@@ -170,7 +170,7 @@ namespace BetterGraphics.Engine
                 return;
             }
 
-            float rawRain = _rainFade.Update(RainIntensity(), Time.deltaTime);
+            float rawRain = _rainFade.Update(RainIntensity(), SceneClock.GameStep);
             float effectiveRain = Mathf.Clamp01(rawRain * _tuning.RainIntensity);
             float wetness = CurrentWetness(rawRain);
             bool needWet = wetness >= 0.01f && _tuning.Wetness > 0.01f;
@@ -207,7 +207,7 @@ namespace BetterGraphics.Engine
             {
                 try { env = Mathf.Max(env, sky.Weather.curWetness); } catch { }
             }
-            float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.1f);
+            float dt = SceneClock.Snapping ? SceneClock.GameStep : Mathf.Clamp(Time.deltaTime, 0f, 0.1f);
             float targetFallback = rain > 0.05f ? Mathf.Clamp01(rain * 0.85f + 0.15f) : 0f;
             float rate = targetFallback > _wetFallback ? 0.18f : 0.04f;
             _wetFallback = Mathf.MoveTowards(_wetFallback, targetFallback, dt * rate);
@@ -216,6 +216,7 @@ namespace BetterGraphics.Engine
 
         static float RainIntensity()
         {
+            if (PhotoSky.Rain.HasValue) return PhotoSky.Rain.Value;
             float env = 0f;
             var sky = EnviroSun.Sky;
             if (sky != null)

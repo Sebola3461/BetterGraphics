@@ -30,6 +30,10 @@
     <Compile Include="..\Core\ProfileFormat.cs" Link="Core\ProfileFormat.cs" />
     <Compile Include="..\Core\QualityPresets.cs" Link="Core\QualityPresets.cs" />
     <Compile Include="..\Core\PhotoCameraRig.cs" Link="Core\PhotoCameraRig.cs" />
+    <Compile Include="..\Core\PhotoLook.cs" Link="Core\PhotoLook.cs" />
+    <Compile Include="..\Core\PhotoRain.cs" Link="Core\PhotoRain.cs" />
+    <Compile Include="..\Core\RainDropSim.cs" Link="Core\RainDropSim.cs" />
+    <Compile Include="..\Core\ToneCurve.cs" Link="Core\ToneCurve.cs" />
     <Compile Include="..\Core\PhotoSessionRules.cs" Link="Core\PhotoSessionRules.cs" />
   </ItemGroup>
 

@@ -81,6 +81,12 @@ namespace BetterGraphics.Core
             Array.Copy(gravity, _gravity, _gravity.Length);
         }
 
+        internal void Clear()
+        {
+            Count = 0;
+            Array.Clear(Film, 0, Film.Length);
+        }
+
         internal int Cell(Vector2 p)
         {
             int x = Math.Clamp((int)(p.X / _cellW), 0, GridW - 1), y = Math.Clamp((int)(p.Y / _cellH), 0, GridH - 1);

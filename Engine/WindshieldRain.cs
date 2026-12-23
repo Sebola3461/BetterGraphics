@@ -31,7 +31,10 @@ namespace BetterGraphics.Engine
         int _busGen = -1;
         int _layer;
         GlassMap _map;
+        const float MaxStepS = 0.1f, CatchUpSeconds = 8f;
         RainDropSim _sim;
+        int _photoWeather;
+        float _catchUpS;
         Texture2D _dropTex, _filmTex, _glassTex;
         float[] _dropBuf;
         Il2CppStructArray<byte> _dropBytes, _filmBytes;
@@ -126,9 +129,14 @@ namespace BetterGraphics.Engine
                 return;
             }
 
-            _pendingDt = Mathf.Min(_pendingDt + dt, 0.1f);
+            _pendingDt = Mathf.Min(_pendingDt + dt, MaxStepS);
             bool ready = _step == null || _step.IsCompleted;
-            if (ready) { Wait(); Upload(); }
+            if (ready)
+            {
+                Wait();
+                FollowPhotoWeather();
+                Upload();
+            }
 
             if (cam != null && (cam.transform.position - _bus.position).sqrMagnitude < 900f)
             {
@@ -163,6 +171,20 @@ namespace BetterGraphics.Engine
             var sim = _sim;
             var blades = _blades.ToArray();
             _step = System.Threading.Tasks.Task.Run(() => sim.Step(settings, stepDt, blades));
+        }
+
+        // Clima trocado de uma vez pela foto: o vidro recomeça seco e adianta alguns segundos de chuva.
+        void FollowPhotoWeather()
+        {
+            if (_photoWeather != PhotoSky.WeatherChanges)
+            {
+                _photoWeather = PhotoSky.WeatherChanges;
+                _sim.Clear();
+                _catchUpS = CatchUpSeconds;
+            }
+            if (_catchUpS <= 0f) return;
+            _catchUpS -= MaxStepS;
+            _pendingDt = MaxStepS;
         }
 
         static bool IsGameGlass(Material m) => m != null && m.shader != null && m.shader.name == GameShader;

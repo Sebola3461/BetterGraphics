@@ -40,14 +40,26 @@ Abre pelo atalho ou pelo botão **Modo foto** na página do BetterGraphics do me
 PBSLoaderCommonUtils 2.7.0. Jogando sozinho, o jogo congela. Em sala multiplayer ele continua andando, e a foto só abre
 com o ônibus parado. A câmera vai até 60 m do ônibus.
 
-Tudo se ajusta no painel que abre à direita: câmera em volta do ônibus ou livre, giro, altura, distância, posição, campo de
-visão e inclinação. **Enquadrar de novo** volta ao enquadramento inicial. O mouse também trabalha direto na imagem:
+Tudo se ajusta no painel que abre à direita, em quatro abas:
+
+- **Câmera:** em volta do ônibus ou livre, giro, altura, distância, posição, campo de visão e inclinação. **Enquadrar de
+  novo** volta ao enquadramento inicial.
+- **Cor:** oito filtros com força ajustável, exposição, contraste, saturação, temperatura e matiz.
+- **Efeitos:** desfoque do fundo, brilho das luzes, bordas escuras e granulado. O foco começa na parte mais próxima do
+  ônibus.
+- **Céu:** hora do dia e clima. Só com o jogo congelado, porque em sala eles são os mesmos para todos.
+
+Cor, efeitos e céu valem só durante a foto e não mexem nas suas configurações. Cor e efeitos dependem do pós-processamento
+do BetterGraphics ligado.
+
+O mouse também trabalha direto na imagem:
 
 | Mouse | Ação |
 |---|---|
 | Arrastar com o botão esquerdo | Gira a câmera |
 | Arrastar com o botão direito | Desloca o enquadramento |
 | Roda | Aproxima e afasta |
+| Clicar, com o desfoque ligado | Escolhe o que fica em foco |
 
 Para sair, use o botão do painel, o X dele, Esc ou o atalho. O jogo volta como estava.
 

@@ -48,6 +48,8 @@ namespace BetterGraphics.Engine
         bool _appliedInside, _warnedMissingLayer;
         float _meteredGolden = -1f;
         bool _instantExposure;
+        PhotoLook _photo;
+        int _bakedPhotoColor, _appliedPhotoEffects;
 
         internal PostModule(Settings settings)
         {
@@ -65,6 +67,19 @@ namespace BetterGraphics.Engine
                 _volume?.SetInstantAdaptation(value);
             }
         }
+
+        // Imagem do modo foto por cima do perfil do jogador; null fora da foto.
+        internal PhotoLook Photo
+        {
+            set
+            {
+                _photo = value;
+                _appliedTuning = -1;
+            }
+        }
+
+        internal void SetFocus(float distance) => _volume?.SetFocus(distance);
+        internal bool Enabled => _tier != ModuleTier.Off;
 
         public string Id => ModuleIds.Post;
         public IReadOnlyList<string> Effects => Owned;
@@ -105,10 +120,11 @@ namespace BetterGraphics.Engine
                 return;
             }
             UpdateExposure();
+            if (_photo != null && _photo.EffectsVersion != _appliedPhotoEffects) ApplyPhotoEffects();
             if (_appliedTuning != _settings.TuningVersion) Configure();
             else if (_pendingBake != null) { if (_pendingBake.IsCompleted) FinishBake(); }
             else if (Math.Abs(_context.Night - _bakedNight) >= RebakeStep || Math.Abs(_context.Golden - _bakedGolden) >= RebakeStep || Math.Abs(EffectiveOvercast - _bakedOvercast) >= RebakeStep
-                || CabinNeedsRebake) StartBake();
+                || CabinNeedsRebake || (_photo != null && _photo.ColorVersion != _bakedPhotoColor)) StartBake();
             _suppressor.Maintain(_camera);
             KeepLayer();
         }
@@ -261,11 +277,19 @@ namespace BetterGraphics.Engine
             _appliedTuning = _settings.TuningVersion;
             _volume.Configure(_tier, _tuning);
             _volume.SetInstantAdaptation(_instantExposure);
+            ApplyPhotoEffects();
             _volume.SetMetering(_appliedInside, Math.Max(0f, _meteredGolden), _tuning);
             ApplyAntialiasing();
             // Na troca de ajuste o bake é síncrono: um quadro mais lento, mas a LUT nunca fica vazia nem velha.
             _pendingBake = null;
-            UploadLut(ToneCurve.Bake(NextGrade()));
+            var (grade, photo) = NextGrade();
+            UploadLut(photo.Finish(ToneCurve.Bake(grade)));
+        }
+
+        void ApplyPhotoEffects()
+        {
+            _appliedPhotoEffects = _photo?.EffectsVersion ?? 0;
+            _volume.SetPhotoEffects(_photo, _tier, _tuning);
         }
 
         // Exposição para o que é revelado fora do pós (MirrorDevelop): o espelho mostra a rua, então a compensação da cabine
@@ -279,7 +303,7 @@ namespace BetterGraphics.Engine
         void UpdateExposure()
         {
             bool inside = VehicleBody.Contains(_camera.transform.position);
-            float ev = _context.Update(Tempo.HoraDecimal, EnviroSun.ElevationDegrees(), Clima.Chovendo, Clima.Nome, inside, _tuning.Offsets(), Time.unscaledDeltaTime);
+            float ev = _context.Update(Tempo.HoraDecimal, EnviroSun.ElevationDegrees(), Clima.Chovendo, Clima.Nome, inside, _tuning.Offsets(), SceneClock.RealStep) + (_photo?.Exposure ?? 0f);
             if (float.IsNaN(_appliedEv) || Math.Abs(ev - _appliedEv) > ExposureEpsilonEv)
             {
                 _appliedEv = ev;
@@ -306,7 +330,7 @@ namespace BetterGraphics.Engine
         // Céu fechado tira cor só de dia: à noite a saturação já é a da noite, e mudar de clima não refaz a LUT.
         float EffectiveOvercast => _context.Overcast * (1f - _context.Night);
 
-        GradeSettings NextGrade()
+        (GradeSettings Grade, PhotoColor Photo) NextGrade()
         {
             _bakedNight = _context.Night;
             _bakedOvercast = EffectiveOvercast;
@@ -325,15 +349,17 @@ namespace BetterGraphics.Engine
             grade.Toe += (cabinToe - grade.Toe) * _bakedCabin;
             // Mantém grande parte do tom frio das sombras externas vistas pelas janelas para não destoar da câmera F1.
             grade.ShadowCool *= 1f - 0.35f * _bakedCabin;
-            return grade;
+            _bakedPhotoColor = _photo?.ColorVersion ?? 0;
+            var photo = _photo?.Color ?? default;
+            return (photo.ApplyTo(grade), photo);
         }
 
         // O bake (~6 ms) roda numa thread de trabalho durante as transições de hora e de clima; a thread principal só
         // copia o resultado para a textura quando ele fica pronto.
         void StartBake()
         {
-            var grade = NextGrade();
-            _pendingBake = Task.Run(() => ToneCurve.Bake(grade));
+            var (grade, photo) = NextGrade();
+            _pendingBake = Task.Run(() => photo.Finish(ToneCurve.Bake(grade)));
         }
 
         void FinishBake()
