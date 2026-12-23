@@ -13,7 +13,7 @@ namespace BetterGraphics.Engine
         const string Percent = "0%", Signed = "+0;-0;0", Stops = "+0.0;-0.0;0.0";
         const float FreeLowest = -3f, FreeHighest = 40f;
 
-        const int CameraTab = 0, ColorTab = 1, EffectsTab = 2, SkyTab = 3;
+        const int CameraTab = 0, ColorTab = 1, EffectsTab = 2, SkyTab = 3, ShotTab = 4;
 
         readonly PhotoCameraRig _rig;
         readonly PhotoLook _look;
@@ -21,22 +21,26 @@ namespace BetterGraphics.Engine
         readonly PhotoSky _sky;
         readonly Func<bool> _frozen, _developsImage;
         readonly Painel _panel;
+        int _scale = 1;
 
-        internal PhotoPanel(PhotoCameraRig rig, PhotoLook look, PhotoFocus focus, PhotoSky sky, Func<bool> frozen, Func<bool> developsImage, Action reframe)
+        internal PhotoPanel(PhotoCameraRig rig, PhotoLook look, PhotoFocus focus, PhotoSky sky, Func<bool> frozen, Func<bool> developsImage, Action reframe, Action shoot)
         {
             _rig = rig; _look = look; _focus = focus; _sky = sky; _frozen = frozen; _developsImage = developsImage;
             _panel = Paineis.Criar(Settings.MainCategory, "Foto", Title);
             _panel.Direita = true;
             _panel.Alerta(() => "Arraste na imagem para girar e com o botão direito para deslocar. A roda aproxima.", () => NivelAlerta.Info,
                     () => frozen() ? "Jogo congelado" : "Em sala, o jogo continua")
-                .Abas(() => Tab, index => Tab = index, () => "Câmera", () => "Cor", () => "Efeitos", () => "Céu");
+                .Abas(() => Tab, index => Tab = index, () => "Câmera", () => "Cor", () => "Efeitos", () => "Céu", () => "Foto");
             AddCamera(reframe);
             _panel.Se(() => (Tab == ColorTab || Tab == EffectsTab) && !_developsImage())
                 .Texto(() => "O pós-processamento do BetterGraphics está desligado: cor e efeitos não aparecem na foto.");
             AddColor();
             AddEffects();
             AddSky();
-            _panel.FimSe().BotaoAcao("Sair do modo foto", Close, destaque: true);
+            AddShot();
+            _panel.FimSe()
+                .BotaoAcao("Tirar foto", shoot, destaque: true)
+                .BotaoAcao("Sair do modo foto", Close);
         }
 
         internal int Tab { get; set; }
@@ -99,6 +103,29 @@ namespace BetterGraphics.Engine
             .Secao("Clima")
             .Lista(() => _sky.Weathers, PhotoSky.DisplayName, _sky.SetWeather, preset => preset == _sky.Weather, altura: 0f, compacta: true)
             .Botoes(("Voltar à hora e ao clima do jogo", _sky.Restore));
+
+        void AddShot() => _panel.Se(() => Tab == ShotTab)
+            .Secao("Tamanho")
+            .Abas(() => Scale - 1, index => Scale = index + 1, () => "1x", () => "2x", () => "3x", () => "4x")
+            .Valor("Imagem", () => $"{Screen.width * Scale} x {Screen.height * Scale}")
+            .Se(() => Tab == ShotTab && PhotoSize.ExceedsGraphicsMemory(Screen.width * Scale, Screen.height * Scale, SystemInfo.graphicsMemorySize))
+            .Alerta(() => "A foto sai mais devagar e pode deixar o jogo instável, ou até fechá-lo.", () => NivelAlerta.Aviso, () => "Passa da memória da placa de vídeo")
+            .Se(() => Tab == ShotTab && LargestScale < PhotoSize.MaxScale)
+            .Texto(() => _frozen()
+                ? $"Nesta resolução, a sua placa de vídeo só faz imagens de até {LargestScale}x."
+                : $"Em sala vai até {LargestScale}x: uma foto maior pararia o seu jogo por alguns segundos.")
+            .Se(() => Tab == ShotTab)
+            .Secao("Enquadramento")
+            .Chave("Grade de terços", () => ShowsGrid, v => ShowsGrid = v)
+            .Botoes(("Esconder este painel", () => Hidden = true))
+            .Texto(() => "Para ele voltar, clique na imagem ou aperte Esc.");
+
+        static int LargestScale => PhotoSize.LargestScale(Screen.width, Screen.height, SystemInfo.maxTextureSize, Sessao.EmSala);
+
+        // A janela pode mudar de tamanho com a foto aberta: o limite vale na leitura, não na escolha.
+        internal int Scale { get => Math.Min(_scale, LargestScale); set => _scale = value; }
+        internal bool ShowsGrid { get; set; }
+        internal bool Hidden { get; set; }
 
         internal bool IsOpen => _panel.Aberto;
         internal void Open() => _panel.Abrir();

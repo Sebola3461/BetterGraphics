@@ -106,20 +106,22 @@ namespace BetterGraphics.Tests
         }
 
         [Theory]
-        [InlineData(2f)]
-        [InlineData(20f)]
-        [InlineData(60f)]
-        public void Far_background_blurs_the_same_at_any_focus_distance(float focus)
+        [InlineData(2f, 1080f)]
+        [InlineData(20f, 1080f)]
+        [InlineData(20f, 1440f)]
+        [InlineData(20f, 4320f)]
+        [InlineData(60f, 1080f)]
+        public void Far_background_blurs_the_same_at_any_focus_distance_and_image_size(float focus, float height)
         {
             const float focal = PhotoLens.FocalLengthMm / 1000f;
-            float farBlur = focal * focal / (PhotoLens.Aperture(0.5f, focus) * (focus - focal) * 0.048f);
+            float farBlur = focal * focal / (PhotoLens.Aperture(0.5f, focus, height) * (focus - focal) * 0.048f * height / 1080f);
             Assert.Equal(0.025f, farBlur, 4);
         }
 
         [Fact]
         public void Focus_right_at_the_lens_still_gives_a_valid_aperture()
         {
-            float aperture = PhotoLens.Aperture(0f, -3f);
+            float aperture = PhotoLens.Aperture(0f, -3f, 1080f);
             Assert.True(aperture > 0f && float.IsFinite(aperture));
             Assert.Equal(0.2f, PhotoLens.FocusDistance(-3f));
         }

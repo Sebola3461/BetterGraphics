@@ -142,15 +142,16 @@ namespace BetterGraphics.Core
     public static class PhotoLens
     {
         public const float FocalLengthMm = 50f;
-        const float FilmHeight = 0.024f, MaxBlurOfScreen = 0.05f, MinFocus = 0.2f;
+        const float FilmHeight = 0.024f, ReferenceHeight = 1080f, MaxBlurOfScreen = 0.05f, MinFocus = 0.2f;
 
         public static float FocusDistance(float depth) => MathF.Max(depth, MinFocus);
 
-        public static float Aperture(float blur, float focusDistance)
+        // O PPv2 cresce o filme com a altura da imagem em relação a 1080 linhas; sem compensar, a imagem maior borraria menos.
+        public static float Aperture(float blur, float focusDistance, float imageHeight)
         {
             const float focal = FocalLengthMm / 1000f;
             float wanted = MathF.Max(blur, 0.001f) * MaxBlurOfScreen;
-            return focal * focal / (wanted * (FocusDistance(focusDistance) - focal) * FilmHeight * 2f);
+            return focal * focal / (wanted * (FocusDistance(focusDistance) - focal) * FilmHeight * (imageHeight / ReferenceHeight) * 2f);
         }
     }
 }

@@ -15,11 +15,20 @@ namespace BetterGraphics.Engine
     [HarmonyPatch(typeof(Il2Cpp.EnviroSky), "LateUpdate")]
     internal static class EnviroLateUpdatePatch
     {
-        static void Postfix(Il2Cpp.EnviroSky __instance) => EnviroHook.Run(__instance);
+        static void Postfix(Il2Cpp.EnviroSky __instance)
+        {
+            EnviroHook.Run(__instance);
+            EnviroHook.FinishedFrame = UnityEngine.Time.frameCount;
+            EnviroHook.Finished?.Invoke();
+        }
     }
 
     internal static class EnviroHook
     {
+        // Último quadro em que o céu, já com a atmosfera do mod, ficou pronto para ser desenhado.
+        internal static int FinishedFrame { get; set; } = -1;
+        internal static Action Finished { get; set; }
+
         internal static void Run(Il2Cpp.EnviroSky sky) => AtmosphereModule.Active?.Run(sky);
     }
 }

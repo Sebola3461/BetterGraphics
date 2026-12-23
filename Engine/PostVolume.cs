@@ -20,6 +20,7 @@ namespace BetterGraphics.Engine
         readonly Grain _grain;
         readonly Vignette _vignette;
         readonly DepthOfField _depthOfField;
+        const float GrainSize = 1.2f;
         float _blur;
 
         internal PostProcessVolume Volume { get; }
@@ -152,7 +153,7 @@ namespace BetterGraphics.Engine
             float grain = look?.Grain ?? 0f;
             PostParameters.Enable(_grain, grain > 0f);
             PostParameters.Set(_grain.intensity, grain);
-            PostParameters.Set(_grain.size, 1.2f);
+            PostParameters.Set(_grain.size, GrainSize);
             PostParameters.Set(_grain.colored, false);
             _blur = look?.Blur ?? 0f;
             PostParameters.Enable(_depthOfField, _blur > 0f);
@@ -160,11 +161,13 @@ namespace BetterGraphics.Engine
             PostParameters.Set(_depthOfField.focalLength, PhotoLens.FocalLengthMm);
         }
 
+        internal void SetGrainScale(int imageScale) => PostParameters.Set(_grain.size, GrainSize * imageScale);
+
         internal void SetFocus(float distance)
         {
             if (_blur <= 0f) return;
             PostParameters.Set(_depthOfField.focusDistance, distance);
-            PostParameters.Set(_depthOfField.aperture, PhotoLens.Aperture(_blur, distance));
+            PostParameters.Set(_depthOfField.aperture, PhotoLens.Aperture(_blur, distance, Screen.height));
         }
 
         // A adaptação progressiva anda com o deltaTime do jogo: com o tempo congelado a exposição ficaria presa no valor da

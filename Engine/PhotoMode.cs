@@ -22,18 +22,25 @@ namespace BetterGraphics.Engine
         readonly PhotoLook _look = new();
         readonly PhotoFocus _focus = new();
         readonly PhotoSky _sky = new();
+        readonly PhotoOverlays _overlays = new();
+        readonly PhotoGrid _grid = new();
+        readonly PhotoCapture _capture;
 
         PhotoRestorePoint _before;
-        bool _requested, _startedInRoom;
+        bool _requested, _startedInRoom, _shotRequested;
         float _requestExpires;
-        int _busGeneration;
+        int _busGeneration, _placedFrame;
         float _lastHeight;
 
         PhotoMode(BetterGraphicsMod mod)
         {
             _mod = mod;
-            _panel = new PhotoPanel(_rig, _look, _focus, _sky, () => _before?.Frozen == true, () => mod.Post.Enabled, Reframe);
+            _panel = new PhotoPanel(_rig, _look, _focus, _sky, () => _before?.Frozen == true, () => mod.Post.Enabled, Reframe, RequestShot);
+            _capture = new PhotoCapture(
+                path => Notify(Gravidade.Info, "Foto salva", path),
+                reason => Notify(Gravidade.Aviso, "A foto não foi salva", reason));
             _controls = new PhotoControls(Toggle);
+            EnviroHook.Finished = ShootWhenReady;
         }
 
         internal static PhotoMode Create(BetterGraphicsMod mod)
@@ -81,17 +88,48 @@ namespace BetterGraphics.Engine
         internal void Update()
         {
             _sky.Update();
+            _capture.Update();
             if (!Active)
             {
                 if (_requested || (Time.unscaledTime < _requestExpires && !Mouse.Solto)) TryBegin();
                 return;
             }
             var end = PhotoSessionRules.ShouldEnd(ReadStayState());
-            if (end == PhotoEnd.None && (_controls.ReadExit() || !_panel.IsOpen)) end = PhotoEnd.Player;
+            if (end == PhotoEnd.None && AsksToLeave()) end = PhotoEnd.Player;
             if (end != PhotoEnd.None) { End(end); return; }
             Hold();
             _controls.Apply(_rig);
-            if (_controls.Clicked.HasValue && _look.Blur > 0f) _focus.Pick(_before.Camera, _controls.Clicked.Value, VehicleBody.Center());
+            if (_controls.Clicked.HasValue) Click(_controls.Clicked.Value);
+            ShowOverlays();
+        }
+
+        // Com o painel escondido, Esc e clique trazem o painel de volta em vez de sair ou focar.
+        bool AsksToLeave()
+        {
+            var key = _controls.ReadExit();
+            if (!_panel.IsOpen || key == PhotoExitKey.Shortcut) return true;
+            if (key == PhotoExitKey.None) return false;
+            if (!_panel.Hidden) return true;
+            _panel.Hidden = false;
+            return false;
+        }
+
+        void Click(Vector2 screen)
+        {
+            if (_panel.Hidden) _panel.Hidden = false;
+            else if (_look.Blur > 0f) _focus.Pick(_before.Camera, screen, VehicleBody.Center());
+        }
+
+        void ShowOverlays()
+        {
+            _grid.Show(_panel.ShowsGrid);
+            _overlays.Hide(all: _panel.Hidden);
+        }
+
+        void RequestShot()
+        {
+            if (_capture.Busy) Notify(Gravidade.Aviso, "A foto anterior ainda está sendo salva", "Tente de novo em alguns segundos");
+            else _shotRequested = Active;
         }
 
         // No LateUpdate, depois dos scripts do jogo.
@@ -109,7 +147,28 @@ namespace BetterGraphics.Engine
             if (_look.Blur > 0f) _mod.Post.SetFocus(_focus.Distance(_before.Camera, center));
             // O jogo regrava o plano de corte a cada quadro.
             if (_before.Camera.nearClipPlane != NearClip) _before.Camera.nearClipPlane = NearClip;
+            _placedFrame = Time.frameCount;
+            ShootWhenReady();
         }
+
+        // O LateUpdate do mod e o do Enviro não têm ordem garantida, e a foto precisa dos dois: câmera no lugar e céu pronto.
+        // Sem céu neste quadro nem no anterior, ele está parado e a foto não tem o que esperar.
+        void ShootWhenReady()
+        {
+            if (!_shotRequested || !Active || _placedFrame != Time.frameCount) return;
+            if (EnviroHook.FinishedFrame == Time.frameCount - 1) return;
+            Shoot(_panel.Scale);
+        }
+
+        void Shoot(int scale)
+        {
+            _shotRequested = false;
+            _mod.Post.SetImageScale(scale);
+            _capture.Shoot(_before.Camera, scale);
+            _mod.Post.SetImageScale(1);
+        }
+
+        internal void FinishBeforeQuit() => _capture.FinishBeforeQuit();
 
         Vector3 RigOffset() => new(_rig.Offset.X, _rig.Offset.Y, _rig.Offset.Z);
 
@@ -218,6 +277,9 @@ namespace BetterGraphics.Engine
             catch (Exception error) { ModLog.Warn("Modo foto: a hora e o clima do jogo não voltaram: " + error.Message); }
             before.RestoreTime();
             _panel.Close();
+            _panel.Hidden = _shotRequested = false;
+            _grid.Show(false);
+            _overlays.Restore();
             _mod.Post.Photo = null;
             _mod.Post.InstantExposure = false;
             Vista.Assumir(Owner, false);
@@ -296,6 +358,12 @@ namespace BetterGraphics.Engine
                 case "girar": _rig.Turn(new(command.Float(1), command.Float(2))); break;
                 case "mover": _rig.Pan(new(command.Float(1), command.Float(2))); break;
                 case "aproximar": _rig.Dolly(command.Float(1)); break;
+                case "tirar":
+                    _panel.Scale = command.Int(1);
+                    RequestShot();
+                    break;
+                case "esconder": _panel.Hidden = command.Arg(1) == "1"; break;
+                case "grade": _panel.ShowsGrid = command.Arg(1) == "1"; break;
                 case "aba": _panel.Tab = command.Int(1); break;
                 case "filtro":
                     _look.Filter = PhotoFilter.All[command.Int(1)];
@@ -335,7 +403,7 @@ namespace BetterGraphics.Engine
             string view = camera == null ? "sem câmera" : FormattableString.Invariant($"{camera.transform.position} fov {camera.fieldOfView:0.0} near {camera.nearClipPlane:0.00}");
             return FormattableString.Invariant($"foto: ativa {Active}, painel {_panel.IsOpen}, foco {Application.isFocused}, sala {Sessao.EmSala}, tempo {Time.timeScale:0.00}, pausado {Sessao.Pausado}, vista {Vista.Modo}, ")
                 + FormattableString.Invariant($"{_rig.Mode} yaw {_rig.Yaw:0.0} pitch {_rig.Pitch:0.0} roll {_rig.Roll:0.0} dist {_rig.Distance:0.0}, câmera {view}, ")
-                + FormattableString.Invariant($"foco {(Active ? _focus.Distance(camera, VehicleBody.Center()) : 0f):0.0}, céu {_sky.Hour:0.00} {_sky.Weather} {_sky.Describe()} molhado {EnviroSun.Sky?.Weather?.curWetness ?? 0f:0.00} chove {MepMobileControls.TahChovendo}");
+                + FormattableString.Invariant($"placa {SystemInfo.graphicsMemorySize} MB, foco {(Active ? _focus.Distance(camera, VehicleBody.Center()) : 0f):0.0}, céu {_sky.Hour:0.00} {_sky.Weather} {_sky.Describe()} molhado {EnviroSun.Sky?.Weather?.curWetness ?? 0f:0.00} chove {MepMobileControls.TahChovendo}");
         }
     }
 }

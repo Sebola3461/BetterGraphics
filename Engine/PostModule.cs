@@ -79,6 +79,17 @@ namespace BetterGraphics.Engine
         }
 
         internal void SetFocus(float distance) => _volume?.SetFocus(distance);
+
+        // Prepara o pós para uma imagem maior que a janela, desenhada num quadro só. O grão é medido em pixels e sumiria nela; o
+        // TAA precisa de vários quadros do mesmo tamanho e a deixaria serrilhada.
+        internal void SetImageScale(int scale)
+        {
+            if (_layer == null || _volume == null) return;
+            _volume.SetGrainScale(scale);
+            if (scale > 1 && _layer.antialiasingMode == PostProcessLayer.Antialiasing.TemporalAntialiasing) UseMorphologicalAntialiasing(SubpixelMorphologicalAntialiasing.Quality.High);
+            else ApplyAntialiasing();
+        }
+
         internal bool Enabled => _tier != ModuleTier.Off;
 
         public string Id => ModuleIds.Post;
@@ -409,15 +420,19 @@ namespace BetterGraphics.Engine
                     break;
                 case ModuleTier.High:
                 case ModuleTier.Medium:
-                    _layer.antialiasingMode = PostProcessLayer.Antialiasing.SubpixelMorphologicalAntialiasing;
-                    _layer.subpixelMorphologicalAntialiasing.quality = _tier == ModuleTier.High
-                        ? SubpixelMorphologicalAntialiasing.Quality.High : SubpixelMorphologicalAntialiasing.Quality.Medium;
+                    UseMorphologicalAntialiasing(_tier == ModuleTier.High ? SubpixelMorphologicalAntialiasing.Quality.High : SubpixelMorphologicalAntialiasing.Quality.Medium);
                     break;
                 default:
                     _layer.antialiasingMode = PostProcessLayer.Antialiasing.FastApproximateAntialiasing;
                     _layer.fastApproximateAntialiasing.fastMode = true;
                     break;
             }
+        }
+
+        void UseMorphologicalAntialiasing(SubpixelMorphologicalAntialiasing.Quality quality)
+        {
+            _layer.antialiasingMode = PostProcessLayer.Antialiasing.SubpixelMorphologicalAntialiasing;
+            _layer.subpixelMorphologicalAntialiasing.quality = quality;
         }
 
         // O jogo desliga o PostProcessLayer pela opção de pós do menu; sem ele nada do volume do mod roda e o HDR sai

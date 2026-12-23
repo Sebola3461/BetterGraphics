@@ -31,6 +31,9 @@
     <Compile Include="..\Core\QualityPresets.cs" Link="Core\QualityPresets.cs" />
     <Compile Include="..\Core\PhotoCameraRig.cs" Link="Core\PhotoCameraRig.cs" />
     <Compile Include="..\Core\PhotoLook.cs" Link="Core\PhotoLook.cs" />
+    <Compile Include="..\Core\PngWriter.cs" Link="Core\PngWriter.cs" />
+    <Compile Include="..\Core\PhotoSize.cs" Link="Core\PhotoSize.cs" />
+    <Compile Include="..\Core\PhotoFile.cs" Link="Core\PhotoFile.cs" />
     <Compile Include="..\Core\PhotoRain.cs" Link="Core\PhotoRain.cs" />
     <Compile Include="..\Core\RainDropSim.cs" Link="Core\RainDropSim.cs" />
     <Compile Include="..\Core\ToneCurve.cs" Link="Core\ToneCurve.cs" />

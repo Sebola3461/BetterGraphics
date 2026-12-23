@@ -3,6 +3,8 @@ using UnityEngine;
 
 namespace BetterGraphics.Engine
 {
+    internal enum PhotoExitKey { None, Escape, Shortcut }
+
     // Durante a foto o SDK esconde o teclado do jogo inteiro, e isso inclui a leitura normal dos atalhos: aqui a tecla é
     // lida por baixo do bloqueio.
     internal sealed class PhotoControls
@@ -21,11 +23,13 @@ namespace BetterGraphics.Engine
 
         // O atalho de abrir também fecha, com os modificadores dele: F12 sozinho é a captura da Steam.
         // O Esc que sai de um campo de texto pode tirá-lo de foco antes desta leitura: por isso vale também o quadro anterior.
-        internal bool ReadExit()
+        internal PhotoExitKey ReadExit()
         {
             bool typing = Atalhos.Digitando() || Atalhos.Pausado, blocked = typing || _typedLastFrame;
             _typedLastFrame = typing;
-            return !blocked && (Teclado.TeclaDesceu(KeyCode.Escape) || TogglePressed(_toggle.Combinacao));
+            if (blocked) return PhotoExitKey.None;
+            if (TogglePressed(_toggle.Combinacao)) return PhotoExitKey.Shortcut;
+            return Teclado.TeclaDesceu(KeyCode.Escape) ? PhotoExitKey.Escape : PhotoExitKey.None;
         }
 
         // Ponto da tela em que o jogador clicou sem arrastar, neste quadro.

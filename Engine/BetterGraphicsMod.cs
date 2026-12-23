@@ -110,6 +110,7 @@ namespace BetterGraphics.Engine
         public override void OnApplicationQuit()
         {
             Photo?.End(PhotoEnd.LeftTrip);
+            Photo?.FinishBeforeQuit();
             Host?.SetEnabled(false);
         }
 
