@@ -21,7 +21,7 @@ namespace BetterGraphics.Engine
         int _appliedSettingsVersion = -1;
         bool _blockerShown;
         // Delegates criados uma vez: passar o método direto ao Budget.Run alocaria um por quadro.
-        System.Action _step, _labUpdate, _labLateUpdate;
+        System.Action _step, _labUpdate, _labLateUpdate, _photoUpdate, _photoPlace;
 
         internal Settings Settings { get; private set; }
         internal FrameBudget Budget { get; private set; }
@@ -29,6 +29,8 @@ namespace BetterGraphics.Engine
         internal string Blocker { get; private set; }
         internal PostModule Post { get; private set; }
         internal ProfileManager Profiles { get; private set; }
+        // Nulo quando a PBSLoaderCommonUtils instalada não tem o que o modo foto precisa.
+        internal PhotoMode Photo { get; private set; }
 
         public override void OnInitializeMelon()
         {
@@ -69,6 +71,12 @@ namespace BetterGraphics.Engine
                 files.Add(System.IO.Path.GetFileName(path));
             Blocker = ModConflictGuard.FindBlocker(loaded, files, Info.Name);
             if (Blocker != null) LoggerInstance.Warning("BetterGraphics não vai ligar: " + Blocker);
+            Photo = PhotoMode.Create(this);
+            if (Photo != null)
+            {
+                _photoUpdate = Photo.Update;
+                _photoPlace = Photo.Place;
+            }
             MenuIntegration.Register(this);
         }
 
@@ -78,16 +86,32 @@ namespace BetterGraphics.Engine
             if (Blocker != null || Sdk.ModoSeguro)
             {
                 Host.SetEnabled(false);
+                RunPhoto("foto", _photoUpdate);
                 ShowBlocker();
                 return;
             }
             Budget.Run("estado", _step);
+            RunPhoto("foto", _photoUpdate);
         }
 
-        public override void OnLateUpdate() => Budget.Run("lab.camera", _labLateUpdate);
+        public override void OnLateUpdate()
+        {
+            Budget.Run("lab.camera", _labLateUpdate);
+            RunPhoto("foto.camera", _photoPlace);
+        }
+
+        // Um erro no meio da foto não pode deixar o jogador com o tempo parado e sem teclado.
+        void RunPhoto(string section, System.Action action)
+        {
+            if (action != null && !Budget.Run(section, action)) Photo.End(PhotoEnd.Failure);
+        }
 
         // Desligar no fechamento devolve a câmera original mesmo que a cena continue viva por mais um quadro.
-        public override void OnApplicationQuit() => Host?.SetEnabled(false);
+        public override void OnApplicationQuit()
+        {
+            Photo?.End(PhotoEnd.LeftTrip);
+            Host?.SetEnabled(false);
+        }
 
         void Step()
         {

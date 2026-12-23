@@ -30,6 +30,10 @@ namespace BetterGraphics.Engine
             PainelMods.Acao(Settings.MainCategory, "Gravar diagnóstico", () => Diagnostics.Write(mod, Diagnostics.DefaultPath),
                 "UserData/BetterGraphics_diagnostico.txt");
 
+            // Mesmo rótulo da ação que o painel da foto registra sozinho, para trocá-la: abrir só o painel não começa a foto.
+            if (mod.Photo != null)
+                PainelMods.Acao(Settings.MainCategory, PhotoPanel.Title, mod.Photo.RequestFromMenu, "Abre quando você fechar este menu");
+
             var panel = Paineis.Criar(Settings.MainCategory, "Qualidade", "Gráficos")
                 .Chave("Ligado", () => settings.Enabled.Value, v => settings.Enabled.Value = v, "Desligado mostra o visual original")
                 .Secao("Qualidade");

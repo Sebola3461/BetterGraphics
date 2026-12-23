@@ -87,7 +87,6 @@ namespace BetterGraphics.Engine
             PostParameters.Set(_exposure.minLuminance, tuning.MinEv);
             PostParameters.Set(_exposure.maxLuminance, tuning.MaxEv);
             PostParameters.Set(_exposure.keyValue, 1f);
-            PostParameters.Set(_exposure.eyeAdaptation, EyeAdaptation.Progressive);
             // Para o claro rápido (saindo do túnel), para o escuro mais lento, como o olho.
             PostParameters.Set(_exposure.speedUp, 2.5f);
             PostParameters.Set(_exposure.speedDown, 1f);
@@ -130,6 +129,11 @@ namespace BetterGraphics.Engine
                 PostParameters.Set(_ssr.thickness, 2f);
             }
         }
+
+        // A adaptação progressiva anda com o deltaTime do jogo: com o tempo congelado a exposição ficaria presa no valor da
+        // câmera anterior.
+        internal void SetInstantAdaptation(bool instant) =>
+            PostParameters.Set(_exposure.eyeAdaptation, instant ? EyeAdaptation.Fixed : EyeAdaptation.Progressive);
 
         internal void SetPostExposure(float ev) => PostParameters.Set(_grading.postExposure, ev);
 

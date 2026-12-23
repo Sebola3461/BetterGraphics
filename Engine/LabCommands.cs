@@ -16,6 +16,7 @@ namespace BetterGraphics.Engine
     //   passes (materiais do ônibus sem passe deferred) | shaders (o mesmo na cena toda)
     //   camcru CAMINHO 0|1 (caminho e HDR crus da câmera principal, para testar a restauração com o mod desligado)
     //   post (estado do pós do mod e da pilha do jogo) | modulos (nível e estado de cada módulo) | painel 0|1 (fecha/abre o painel de gráficos) | qualidade N (nível da Unity, teste de custo)
+    //   foto 1|0|info | foto x (fecha pelo painel) | foto reenquadrar | foto modo 0|1 | foto girar DX DY | foto mover DX DY (em alturas de tela) | foto aproximar CLIQUES | foto lente FOV INCLINACAO | foto sobre X Y (há interface nesse ponto da tela?)
     //   paradas | irparada N | sair
     internal sealed class LabCommands
     {
@@ -44,6 +45,7 @@ namespace BetterGraphics.Engine
                 ["mapa"] = c => Reply(_lab.Camera.Map(c)),
                 ["cam"] = c => Reply(_lab.Camera.Game(c)),
                 ["ui"] = c => { ShowUi(c.Arg(0) == "1"); return Reply("ok " + c.Raw); },
+                ["cambotao"] = c => { Il2Cpp.MouseOrbitCSHARP.instance.CameraBotoesPainel(c.Int(0)); return Reply("ok " + c.Raw); },
                 ["fx"] = c => { _mod.Settings.Enabled.Value = c.Arg(0) == "1"; return Reply("ok " + c.Raw); },
                 ["set"] = c => Reply(_mod.Settings.TrySet(c.Arg(0), c.Arg(1)) ? "ok " + c.Raw : "erro preferência desconhecida ou valor inválido: " + c.Raw),
                 ["perfil"] = Profile,
@@ -66,6 +68,7 @@ namespace BetterGraphics.Engine
                 ["taa"] = ProbeTemporalAntialiasing,
                 ["piscar"] = ProbeLampFlicker,
                 ["qualidade"] = c => { QualitySettings.SetQualityLevel(c.Int(0), true); return Reply($"ok qualidade {QualitySettings.GetQualityLevel()}"); },
+                ["foto"] = c => Reply(_mod.Photo == null ? "erro modo foto indisponível" : _mod.Photo.Lab(c)),
                 ["paradas"] = _ => Reply(Stops()),
                 ["luzes"] = _ => Reply(LightsReport.Describe(GameplayCamera.Current)),
                 ["reflexos"] = _ => Reply(ReflectionsReport.Describe(GameplayCamera.Current)),

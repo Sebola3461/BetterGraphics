@@ -47,12 +47,23 @@ namespace BetterGraphics.Engine
         int _appliedTuning = -1;
         bool _appliedInside, _warnedMissingLayer;
         float _meteredGolden = -1f;
+        bool _instantExposure;
 
         internal PostModule(Settings settings)
         {
             _settings = settings;
             GamePostSuppressor.UseSettings(settings);
             _tuning = new PostTuning(settings);
+        }
+
+        // Ligado pelo modo foto enquanto o tempo do jogo está congelado.
+        internal bool InstantExposure
+        {
+            set
+            {
+                _instantExposure = value;
+                _volume?.SetInstantAdaptation(value);
+            }
         }
 
         public string Id => ModuleIds.Post;
@@ -249,6 +260,7 @@ namespace BetterGraphics.Engine
         {
             _appliedTuning = _settings.TuningVersion;
             _volume.Configure(_tier, _tuning);
+            _volume.SetInstantAdaptation(_instantExposure);
             _volume.SetMetering(_appliedInside, Math.Max(0f, _meteredGolden), _tuning);
             ApplyAntialiasing();
             // Na troca de ajuste o bake é síncrono: um quadro mais lento, mas a LUT nunca fica vazia nem velha.

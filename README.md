@@ -32,6 +32,24 @@ arquivo em `UserData/BetterGraphics/Perfis/<nome>.cfg`; para passar um perfil a 
 |---|---|
 | Ctrl+Alt+F8 | Liga e desliga o mod, para comparar com o original |
 | Ctrl+Alt+Shift+F8 | Grava `UserData/BetterGraphics_diagnostico.txt` |
+| Ctrl+Alt+F12 | Abre e fecha o modo foto |
+
+## Modo foto
+
+Abre pelo atalho ou pelo botão **Modo foto** na página do BetterGraphics do menu **Mods**. Precisa da
+PBSLoaderCommonUtils 2.7.0. Jogando sozinho, o jogo congela. Em sala multiplayer ele continua andando, e a foto só abre
+com o ônibus parado. A câmera vai até 60 m do ônibus.
+
+Tudo se ajusta no painel que abre à direita: câmera em volta do ônibus ou livre, giro, altura, distância, posição, campo de
+visão e inclinação. **Enquadrar de novo** volta ao enquadramento inicial. O mouse também trabalha direto na imagem:
+
+| Mouse | Ação |
+|---|---|
+| Arrastar com o botão esquerdo | Gira a câmera |
+| Arrastar com o botão direito | Desloca o enquadramento |
+| Roda | Aproxima e afasta |
+
+Para sair, use o botão do painel, o X dele, Esc ou o atalho. O jogo volta como estava.
 
 ## Atualizando da 2.0
 
