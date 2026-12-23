@@ -57,7 +57,9 @@ namespace BetterGraphics.Engine
 
         internal bool Active => _before != null;
 
-        bool ModActive => _mod.Blocker == null && !Sdk.ModoSeguro && _mod.Settings.Enabled.Value;
+        internal Atalho Shortcut => _controls.Shortcut;
+
+        internal bool ModActive => _mod.Blocker == null && !Sdk.ModoSeguro && _mod.Settings.Enabled.Value;
 
         // Começa no Update: aberta aqui, a foto leria neste mesmo quadro o atalho que a abriu, como ordem de sair.
         void Toggle()

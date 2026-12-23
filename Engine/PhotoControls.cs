@@ -21,6 +21,8 @@ namespace BetterGraphics.Engine
         internal PhotoControls(System.Action toggle) =>
             _toggle = Atalhos.Registrar(Settings.MainCategory, "Foto", "Modo foto", "Ctrl+Alt+F12", toggle, "Abre e fecha o modo foto");
 
+        internal Atalho Shortcut => _toggle;
+
         // O atalho de abrir também fecha, com os modificadores dele: F12 sozinho é a captura da Steam.
         // O Esc que sai de um campo de texto pode tirá-lo de foco antes desta leitura: por isso vale também o quadro anterior.
         internal PhotoExitKey ReadExit()

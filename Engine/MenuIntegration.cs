@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using BetterGraphics.Core;
 using PBSLoaderCommonInterface;
 
@@ -11,6 +12,8 @@ namespace BetterGraphics.Engine
     // por preset funcionando como botão de opção. O Avançado vai numa seção recolhível do mesmo painel.
     internal static class MenuIntegration
     {
+        const string CameraIcon = "\uE722";
+
         static bool _advancedOpen;
         static readonly HashSet<string> _openSections = new();
 
@@ -20,7 +23,14 @@ namespace BetterGraphics.Engine
         {
             try { Build(mod); }
             catch (Exception error) { ModLog.Warn("Integração com a PBSLoaderCommonInterface falhou: " + error.Message); }
+            if (mod.Photo == null) return;
+            try { AddPhotoButton(mod.Photo); }
+            catch (Exception error) { ModLog.Warn("Sem o botão do modo foto na partida, atualize a PBSLoaderCommonInterface: " + error.Message); }
         }
+
+        // Fora do Register: numa Interface sem TripButtons, só a entrada neste método falha.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void AddPhotoButton(PhotoMode photo) => TripButtons.Add(photo.Shortcut, CameraIcon, () => photo.ModActive);
 
         static void Build(BetterGraphicsMod mod)
         {

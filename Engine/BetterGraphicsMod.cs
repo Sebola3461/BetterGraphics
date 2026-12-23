@@ -4,7 +4,7 @@ using BetterGraphics.Engine;
 using MelonLoader;
 using PBSLoaderCommonUtils.Interface;
 
-[assembly: MelonInfo(typeof(BetterGraphicsMod), "BetterGraphics", "3.3.1", "nzrn")]
+[assembly: MelonInfo(typeof(BetterGraphicsMod), "BetterGraphics", "3.4.0", "nzrn")]
 [assembly: MelonGame(null, "Proton Bus Simulator")]
 [assembly: MelonAdditionalDependencies("PBSLoaderCommonUtils", "PBSLoaderCommonInterface")]
 

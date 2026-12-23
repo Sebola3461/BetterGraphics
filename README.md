@@ -36,8 +36,9 @@ arquivo em `UserData/BetterGraphics/Perfis/<nome>.cfg`; para passar um perfil a 
 
 ## Modo foto
 
-Abre pelo atalho ou pelo botão **Modo foto** na página do BetterGraphics do menu **Mods**. Precisa da
-PBSLoaderCommonUtils 2.7.0. Jogando sozinho, o jogo congela. Em sala multiplayer ele continua andando, e a foto só abre
+Abre pelo botão da câmera, abaixo da seta do menu lateral, pelo atalho ou pelo botão **Modo foto** na página do
+BetterGraphics do menu **Mods**. Precisa da PBSLoaderCommonUtils 2.7.0, e o botão da câmera, da PBSLoaderCommonInterface
+0.17.0. Jogando sozinho, o jogo congela. Em sala multiplayer ele continua andando, e a foto só abre
 com o ônibus parado. A câmera vai até 60 m do ônibus.
 
 Tudo se ajusta no painel que abre à direita, em seis abas:
