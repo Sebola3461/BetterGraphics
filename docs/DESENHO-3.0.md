@@ -811,6 +811,14 @@ preto ≤ 0,9% e estourado ≤ 0,4% de dia. Três ônibus (`n_{neobus,movebh}_21
 "pacote aberto"; 1059 luzes, 2652 materiais e 6573 renderers em comum, 0 diferenças (1 renderer com outro objeto no
 mesmo endereço).
 
+## 14. Retrovisores (2026-12-23)
+
+- **Imagem:** o jogo grava os espelhos em ARGB32 e mostra num material iluminado. Com o céu e o sol físicos, os claros saíam cortados e o sol batia por cima. `MirrorSurfaces` passa as câmeras para HDR (ARGBHalf), a superfície usa `MirrorSurface` (só emissão, no G-buffer) e o espelho virtual do HUD, que não passa pelo pós, recebe a imagem revelada por `MirrorDevelop` (mesma LUT, `StreetEv`, faixa de percentis de `PostVolume.StreetMetering`).
+- **Superfície:** achada pela textura da câmera, porque ônibus de mod deixa `matEspelho*` do MEPControlesBus vazio.
+- **Quando desenha:** o jogo só liga a câmera do espelho com o objeto dela dentro da tela (`WorldToViewportPoint`). Com o vidro visível e a câmera fora do quadro, o mod desenha um espelho a cada 6 quadros. Medido em A/B: +0,4 ms no quadro mediano (18,1 para 18,5 ms, RX 5500 XT, preset Alto).
+- **Teste pelo lab:** `interno`, `livre` e `orbita` pausam o MouseOrbitCSHARP e congelam os espelhos. Para fotografar, usar `cam f1`, e só com a partida pronta (`info` já mostra a hora); antes disso a carga trava em 98%.
+- **Limite conhecido:** a imagem do espelho não recebe a neblina do mod.
+
 ## Fontes da pesquisa
 
 Forza Horizon 6 (referência atual):
