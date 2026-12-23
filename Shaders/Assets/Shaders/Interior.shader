@@ -26,6 +26,9 @@ Shader "Hidden/BetterGraphics/Interior"
             float4x4 _BG_MundoGrade;         // mundo -> coordenadas da grade (0..1 dentro do salão)
             float4x4 _BG_MundoBus;           // mundo -> ônibus (só rotação usada, para a normal)
             float4 _BG_GradeTam;             // tamanho do salão em metros (para o esmaecer nas bordas)
+            float4 _BG_GradeMin;             // canto do salão no espaço do ônibus
+            float4 _BG_Shell;                // vidros laterais: x esquerdo, x direito, topo
+            float4 _BG_ShellEnds;            // carroceria: z da traseira, z da frente, y do teto
             float4 _BG_SHAr, _BG_SHAg, _BG_SHAb, _BG_SHBr, _BG_SHBg, _BG_SHBb, _BG_SHC;
             float4 _BG_Rebate;               // irradiância/π que paredes e teto devolvem (rgb)
             float4 _BG_NightFill;            // irradiância/π de preenchimento à noite (rgb), independente das janelas
@@ -51,6 +54,19 @@ Shader "Hidden/BetterGraphics/Interior"
                 r.r += dot(_BG_SHBr, b); r.g += dot(_BG_SHBg, b); r.b += dot(_BG_SHBb, b);
                 r += _BG_SHC.rgb * (n.x * n.x - n.y * n.y);
                 return max(r, 0.0);
+            }
+
+            // 1 na carcaça vista por fora (laterais, frente, traseira e teto): ela recebe a luz da rua inteira, sem janela no meio.
+            float OuterShell(float3 busPos, float3 busNormal)
+            {
+                float pastGlass = max(_BG_Shell.x - busPos.x, busPos.x - _BG_Shell.y);
+                float outX = busPos.x < (_BG_Shell.x + _BG_Shell.y) * 0.5 ? -busNormal.x : busNormal.x;
+                float side = max(smoothstep(0.10, 0.15, pastGlass), step(-0.10, pastGlass) * smoothstep(0.1, 0.4, outX));
+                float pastEnd = max(_BG_ShellEnds.x - busPos.z, busPos.z - _BG_ShellEnds.y);
+                float outZ = busPos.z < (_BG_ShellEnds.x + _BG_ShellEnds.y) * 0.5 ? -busNormal.z : busNormal.z;
+                float ends = smoothstep(-0.9, -0.6, pastEnd) * smoothstep(0.3, 0.7, outZ);
+                float roof = smoothstep(0.0, 0.1, busPos.y - max(_BG_Shell.z, _BG_ShellEnds.z - 0.6)) * smoothstep(0.2, 0.6, busNormal.y);
+                return max(side, max(ends, roof));
             }
 
             float3 WorldFromUv(float2 uv, float depth)
@@ -139,6 +155,8 @@ Shader "Hidden/BetterGraphics/Interior"
                 float4 gb0 = tex2D(_CameraGBufferTexture0, uv);
                 float3 n = normalize(tex2D(_CameraGBufferTexture2, uv).xyz * 2.0 - 1.0);
                 float3 nl = normalize(mul((float3x3)_BG_MundoBus, n));
+                peso *= 1.0 - OuterShell(_BG_GradeMin.xyz + g * _BG_GradeTam.xyz, nl);
+                if (peso <= 0.0) return 0;
                 float4 v = tex3D(_BG_Vis, g);
                 float vn = saturate(v.w + dot(v.xyz, nl));
                 if (_BG_Debug > 0.5) return float4(vn, vn, vn, 0) * 0.5;

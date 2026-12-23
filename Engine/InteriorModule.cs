@@ -31,6 +31,7 @@ namespace BetterGraphics.Engine
         int _busGen = -1;
         Texture3D _vis;
         Bounds _grade;
+        Vector4 _shell, _shellEnds;
         float _nextBuild, _openness;
         int _glassTriangles;
         Task<MapResult> _pending;
@@ -167,6 +168,9 @@ namespace BetterGraphics.Engine
             if (_buffer == null || _material == null) return;
             UpdateView(cam, bus);
             _material.SetVector("_BG_GradeTam", _grade.size);
+            _material.SetVector("_BG_GradeMin", _grade.min);
+            _material.SetVector("_BG_Shell", _shell);
+            _material.SetVector("_BG_ShellEnds", _shellEnds);
 
             float* sh = stackalloc float[27];
             _getProbe(sh);
@@ -262,6 +266,9 @@ namespace BetterGraphics.Engine
             var gmax = cmax - new N3(0.08f, 0.05f, 0.08f);
             _grade = new Bounds(new Vector3((gmin.X + gmax.X) / 2f, (gmin.Y + gmax.Y) / 2f, (gmin.Z + gmax.Z) / 2f),
                 new Vector3(gmax.X - gmin.X, gmax.Y - gmin.Y, gmax.Z - gmin.Z));
+            var shell = Core.SaloonShell.Measure(tris, cmin, cmax);
+            _shell = new Vector4(shell.Left, shell.Right, shell.WindowTop, 0f);
+            _shellEnds = new Vector4(c.min.z, c.max.z, c.max.y, 0f);
             _pending = Task.Run(() => ComputeMap(cmin, cmax, gmin, gmax, tris, dirs, tone));
         }
 
